@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 400" width="420" height="400" role="img" aria-label="ECG lead I: IN+ left chest, IN- right chest, REF right lower abdomen">
+<style>.b{fill:none;stroke:#3d3d45;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:#8b8b95;stroke-width:2;stroke-linejoin:round}text{font:600 17px system-ui,sans-serif}.n{font-weight:400;font-size:14px;fill:#3d3d45}</style>
+<rect width="420" height="400" rx="14" fill="#f7f6f2"/>
+<path d="M178 40v34c-40 12-84 18-92 54l-14 100M242 40v34c40 12 84 18 92 54l14 100M112 150l8 170h180l8-170" class="b"/>
+<path d="M270 128L360 64" stroke="#b3261e" stroke-width="1.5"/><circle cx="270" cy="128" r="9" fill="#b3261e" stroke="#fff" stroke-width="2.5"/><text x="366" y="70" text-anchor="start" fill="#b3261e">IN+</text>
+<path d="M150 128L58 64" stroke="#1f4fbf" stroke-width="1.5"/><circle cx="150" cy="128" r="9" fill="#1f4fbf" stroke="#fff" stroke-width="2.5"/><text x="52" y="70" text-anchor="end" fill="#1f4fbf">IN−</text>
+<path d="M158 276L58 320" stroke="#8a5a00" stroke-width="1.5"/><circle cx="158" cy="276" r="9" fill="#8a5a00" stroke="#fff" stroke-width="2.5"/><text x="52" y="326" text-anchor="end" fill="#8a5a00">REF</text>
+<text x="210" y="384" text-anchor="middle" class="n">Person seen from the front: their right is on the left here</text>
+</svg>

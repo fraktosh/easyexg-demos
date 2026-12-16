@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 400" width="420" height="400" role="img" aria-label="EOG vertical: IN+ above and IN- below one eye, REF on the forehead">
+<style>.b{fill:none;stroke:#3d3d45;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:#8b8b95;stroke-width:2;stroke-linejoin:round}text{font:600 17px system-ui,sans-serif}.n{font-weight:400;font-size:14px;fill:#3d3d45}</style>
+<rect width="420" height="400" rx="14" fill="#f7f6f2"/>
+<path d="M210 70c-62 0-92 46-90 104 2 70 38 122 90 122s88-52 90-122c2-58-28-104-90-104Z" class="b"/>
+<path d="M120 170c-14-6-18 10-14 26 3 14 10 22 20 18M300 170c14-6 18 10 14 26-3 14-10 22-20 18" class="b"/>
+<path d="M176 292v26c-30 8-60 16-74 34M244 292v26c30 8 60 16 74 34" class="b"/>
+<path d="M150 172q22-18 44 0q-22 16-44 0ZM226 172q22-18 44 0q-22 16-44 0Z" class="l"/><circle cx="172" cy="172" r="6" fill="#3d3d45"/><circle cx="248" cy="172" r="6" fill="#3d3d45"/>
+<path d="M210 182l-8 36h16M184 250q26 16 52 0" class="l"/>
+<path d="M248 142L340 120" stroke="#b3261e" stroke-width="1.5"/><circle cx="248" cy="142" r="9" fill="#b3261e" stroke="#fff" stroke-width="2.5"/><text x="346" y="126" text-anchor="start" fill="#b3261e">IN+</text>
+<path d="M248 202L340 222" stroke="#1f4fbf" stroke-width="1.5"/><circle cx="248" cy="202" r="9" fill="#1f4fbf" stroke="#fff" stroke-width="2.5"/><text x="346" y="228" text-anchor="start" fill="#1f4fbf">IN−</text>
+<path d="M200 108L80 84" stroke="#8a5a00" stroke-width="1.5"/><circle cx="200" cy="108" r="9" fill="#8a5a00" stroke="#fff" stroke-width="2.5"/><text x="74" y="90" text-anchor="end" fill="#8a5a00">REF</text>
+<text x="210" y="384" text-anchor="middle" class="n">Person seen from the front: their right is on the left here</text>
+</svg>

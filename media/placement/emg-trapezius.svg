@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 400" width="420" height="400" role="img" aria-label="EMG: IN+ and IN- 2 to 3 cm apart on the upper trapezius, REF on the elbow">
+<style>.b{fill:none;stroke:#3d3d45;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:#8b8b95;stroke-width:2;stroke-linejoin:round}text{font:600 17px system-ui,sans-serif}.n{font-weight:400;font-size:14px;fill:#3d3d45}</style>
+<rect width="420" height="400" rx="14" fill="#f7f6f2"/>
+<path d="M178 30v44c-40 16-92 22-104 58l-10 120M242 30v44c40 16 92 22 104 58l10 120M112 160l8 160h180l8-160" class="b"/>
+<path d="M210 70v240" class="l"/><path d="M140 170l40 10-24 60ZM280 170l-40 10 24 60Z" class="l"/>
+<path d="M268 98L340 44" stroke="#b3261e" stroke-width="1.5"/><circle cx="268" cy="98" r="9" fill="#b3261e" stroke="#fff" stroke-width="2.5"/><text x="346" y="50" text-anchor="start" fill="#b3261e">IN+</text>
+<path d="M298 108L372 82" stroke="#1f4fbf" stroke-width="1.5"/><circle cx="298" cy="108" r="9" fill="#1f4fbf" stroke="#fff" stroke-width="2.5"/><text x="378" y="88" text-anchor="start" fill="#1f4fbf">IN−</text>
+<path d="M356 252L372 300" stroke="#8a5a00" stroke-width="1.5"/><circle cx="356" cy="252" r="9" fill="#8a5a00" stroke="#fff" stroke-width="2.5"/><text x="372" y="322" text-anchor="middle" fill="#8a5a00">REF</text>
+<text x="210" y="384" text-anchor="middle" class="n">Person seen from behind. REF: the bone of the elbow</text>
+</svg>
