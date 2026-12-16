@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blink shutter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --body: #e9e4da; --ink: #26221c; --leather: #35302a; --accent: #c8461b; }
+  body { height: 100vh; height: 100dvh; background: var(--body); color: var(--ink); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 26px; padding: 26px 26px 10px; min-height: 0; }
+  #finder { position: relative; background: var(--leather); border-radius: 26px; overflow: hidden; display: grid; place-items: center; min-height: 0; }
+  video { width: 100%; height: 100%; object-fit: cover; scale: -1 1; position: absolute; inset: 0; }
+  #count { position: relative; color: #fff; font-size: min(38vh, 34vw); font-weight: 800; line-height: 1; text-shadow: 0 4px 34px rgb(0 0 0 / .5); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; } #flash.on { animation: flash .6s ease-out; } @keyframes flash { 0%, 18% { opacity: 1; } 100% { opacity: 0; } }
+  #message { position: relative; color: #fff; text-align: center; max-width: 30em; padding: 20px; } #message button { margin-top: 14px; border: 0; border-radius: 99px; padding: 10px 22px; background: #fff; color: var(--ink); font-weight: 650; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .65)); }
+  .bar p { font-size: clamp(17px, 1.7vw, 23px); font-weight: 650; }
+  #lids { display: flex; gap: 10px; } #lids i { width: 46px; height: 24px; border-radius: 50%; border: 3px solid #fff; transition: background .25s; } #lids i.on { background: #fff; transition: none; }
+  #shoot { border: 5px solid #fff; background: var(--accent); width: 58px; height: 58px; border-radius: 50%; flex: none; } #shoot:disabled { opacity: .4; cursor: default; } #shoot:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  #prints { overflow: auto; display: flex; flex-direction: column; gap: 20px; align-items: center; padding: 8px 10px 14px; }
+  #prints p { opacity: .8; text-align: center; text-wrap: balance; margin-top: 12vh; }
+  figure { margin: 0; background: #fff; padding: 10px 10px 8px; box-shadow: 0 6px 16px rgb(60 40 10 / .28); width: 210px; rotate: -2deg; animation: drop .5s ease-out; } figure:nth-child(even) { rotate: 1.6deg; } @keyframes drop { from { translate: -140px -30px; opacity: 0; } }
+  figure img { width: 100%; display: block; } figcaption { display: flex; justify-content: space-between; font-size: 14px; padding-top: 7px; } figcaption a { color: var(--accent); font-weight: 600; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 190px; padding: 12px; gap: 12px; } #prints { flex-direction: row; } #prints p { margin: 0 auto; } figure { width: 180px; flex: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="finder">
+    <video autoplay playsinline muted></video>
+    <div id="message"><p>Waiting for the camera</p></div>
+    <div id="count" class="num" role="status"></div>
+    <div id="flash"></div>
+    <div class="bar"><p id="hint">Blink twice, quickly</p><div id="lids" aria-hidden="true"><i></i><i></i></div><button id="shoot" type="button" aria-label="Take a photo" disabled></button></div>
+  </div>
+  <aside id="prints" aria-label="Photos"><p>Your photos appear here. They stay on this computer.</p></aside>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), video = $("video"), lids = [...document.querySelectorAll("#lids i")];
+const SECONDS = Exg.option("countdown", 3, 1, 10); // at least 1, so that the eyes are open again
+const pause = s => new Promise(r => setTimeout(r, s * 1000));
+let eyes = null, pair = null, busy = false, photos = 0, dark;
+
+async function openCamera() {
+  const message = $("#message");
+  try {
+    if (!navigator.mediaDevices) throw new Error("this browser gives no camera to local files");
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    await video.play();
+    message.hidden = true;
+    $("#shoot").disabled = false;
+  } catch (error) {
+    const again = Exg.el("button", { type: "button", textContent: "Try again", onclick: openCamera });
+    message.replaceChildren(Exg.el("p", { textContent: `No camera: ${error.message}. Allow the camera for this page. If that does not help, see the README.` }), again);
+  }
+}
+
+async function shoot() {
+  if (busy || $("#shoot").disabled) return;
+  busy = true;
+  $("#hint").textContent = "Eyes open";
+  for (let n = SECONDS; n > 0; n--) { $("#count").textContent = n; await pause(1); }
+  $("#count").textContent = "";
+  const canvas = Exg.el("canvas", { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  $("#flash").classList.remove("on"); void $("#flash").offsetWidth; $("#flash").classList.add("on");
+  const url = URL.createObjectURL(await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92)));
+  photos++;
+  $("#prints p")?.remove();
+  $("#prints").prepend(Exg.el("figure", {}, Exg.el("img", { src: url, alt: `Photo ${photos}` }),
+    Exg.el("figcaption", {}, Exg.el("span", { textContent: `Photo ${photos}` }), Exg.el("a", { href: url, download: `blink-shutter-${photos}.jpg`, textContent: "Save" }))));
+  $("#hint").textContent = "Blink twice, quickly";
+  await pause(1);
+  busy = false;
+}
+
+/** The two small eyes show the first and the second blink. */
+function showBlinks(count) {
+  lids.forEach((lid, i) => lid.classList.toggle("on", i < count));
+  clearTimeout(dark);
+  dark = setTimeout(() => lids.forEach(lid => lid.classList.remove("on")), 700);
+}
+
+$("#shoot").onclick = shoot;
+openCamera();
+Exg.start({
+  mode: "eog",
+  sim: [{ label: "Double blink", event: [{ type: "blink", duration: 0.2, amplitude: 250 }, { type: "blink", duration: 0.2, amplitude: 250, delay: 0.4 }] }, { label: "One blink", event: { type: "blink" } }],
+  onReady([p]) { eyes = new ExgDetect.EyeDetector(p.fs, { mains: p.mains }); pair = new ExgDetect.DoubleBlink(); },
+  onLost() { eyes = null; },
+  onSample(i, uV, t) {
+    if (i > 0 || !eyes) return;
+    for (const e of eyes.push(uV, t)) {
+      if (e.type !== "blink") continue;
+      const double = pair.push(e).length > 0;
+      showBlinks(double ? 2 : 1);
+      if (double) shoot();
+    }
+  },
+});
+</script>
+</body>
+</html>
