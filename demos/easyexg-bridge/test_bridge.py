@@ -163,3 +163,40 @@ def test_simulator_to_serial_to_websocket():
                 p.kill()
                 p.wait()
                 p.stdout.close()
+
+
+def test_signal_check_page(open_demo):
+    """A source with known faults: 20 samples lost, then a signal at the input limit."""
+    import threading
+    from types import SimpleNamespace
+
+    from websockets.sync.server import serve
+
+    def source(ws):
+        ws.send(json.dumps({"status": "connected", "sample_rate": 250, "channels": 1, "device": "easyexg", "mode": "ecg",
+                            "gain": 1048, "vcc": 3.3, "adc_bits": 12, "source": "serial"}))
+        start, n = time.monotonic(), 0
+        while n < 250 * 60:
+            time.sleep(0.02)
+            while n < (time.monotonic() - start) * 250:
+                if n == 500:
+                    n += 20
+                value = 1500.0 if limited.is_set() else 40 * np.sin(2 * np.pi * 50 * n / 250)
+                try:
+                    ws.send(json.dumps({"t": time.time(), "n": n, "channels": [float(value)]}))
+                except Exception:  # the page was closed
+                    return
+                n += 1
+
+    limited = threading.Event()
+    with serve(source, "localhost", 0) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        page = open_demo("easyexg-bridge", SimpleNamespace(url=f"ws://localhost:{server.socket.getsockname()[1]}"))
+        page.wait_for_timeout(4500)
+        rate, lost, swing, hum, clip = page.locator("#facts b").all_inner_texts()
+        assert abs(int(rate.split()[0]) - 250) <= 8 and rate.endswith("of 250") and lost == "20" and clip == "Never"
+        assert hum == "40 µV" and 70 <= int(swing.split()[0]) <= 80
+        assert "gain 1048x" in page.inner_text("#source")
+        limited.set()
+        page.wait_for_function("document.querySelector('#facts li:last-child').classList.contains('bad')")
+        server.shutdown()

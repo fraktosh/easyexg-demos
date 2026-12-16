@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal check</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --bg: #f4f6f5; --panel: #fff; --ink: #18211d; --ink-2: #56635c; --line: #dbe2de; --ecg: #c9302c; --emg: #2a6fc9; --eog: #1c8556; --eeg: #7a4fc4; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111614; --panel: #19201d; --ink: #e9efec; --ink-2: #a3b1aa; --line: #2c3733; --ecg: #f0625d; --emg: #5b9cf0; --eog: #3fb57f; --eeg: #a884ea; --bad: #ff8a80; } }
+  body { background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh; }
+  main { display: flex; flex-direction: column; gap: 18px; padding: 24px 30px 10px; min-height: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; } h1 { font-size: 28px; letter-spacing: -.01em; } #source { color: var(--ink-2); }
+  #plot { flex: 1; min-height: 260px; position: relative; } canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--panel); border-radius: 12px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 26px; }
+  li { border-top: 2px solid var(--line); padding-top: 9px; } li b { display: block; font-size: 23px; line-height: 1.25; } li span { color: var(--ink-2); font-size: 15px; } li.bad { border-color: var(--bad); } li.bad b { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Signal check</h1><p id="source">Waiting for a signal</p></header>
+  <div id="plot"><canvas role="img" aria-label="The last 6 seconds of the signal"></canvas></div>
+  <ul class="num" id="facts"></ul>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const SECONDS = 6, canvas = document.querySelector("canvas");
+const RANGE = { ecg: 600, emg: 600, eog: 400, eeg: 100 }; // smallest half-height of the plot in µV
+const facts = {};
+for (const [key, text] of [["rate", "Samples per second"], ["lost", "Samples lost"], ["swing", "Signal, highest to lowest"], ["hum", "Mains hum"], ["clip", "At the input limit"]]) {
+  const value = Exg.el("b", { textContent: "–" }), item = Exg.el("li", {}, value, Exg.el("span", { textContent: text }));
+  document.getElementById("facts").append(item);
+  facts[key] = (content, bad = false) => { value.textContent = content; item.classList.toggle("bad", bad); };
+}
+// The amplifier stops a little before the ADC does: 7.2 of 7.5 mV at 221x and 3.3 V, hence the 0.95 below.
+let s = null, shown = 100;
+
+/** Strength of the mains hum: correlate the last second with a sine and a cosine. */
+function hum() {
+  const n = Math.min(s.count, Math.round(s.fs)), w = 2 * Math.PI * Exg.mains / s.fs;
+  let a = 0, b = 0;
+  for (let i = 0; i < n; i++) { const x = s.data[(s.count - 1 - i) % s.size]; a += x * Math.cos(w * i); b += x * Math.sin(w * i); }
+  return 2 * Math.hypot(a, b) / n;
+}
+
+function update() {
+  if (!s || s.count < s.fs) return;
+  const n = Math.min(s.count, s.size), seen = Array.from({ length: n }, (_, i) => s.data[(s.count - n + i) % s.size]);
+  const low = Math.min(...seen), high = Math.max(...seen), limited = seen.filter(x => Math.abs(x) >= 0.95 * s.limit).length;
+  const span = (s.arrivals[s.arrivals.length - 1][0] - s.arrivals[0][0]) / 1000, got = s.arrivals[s.arrivals.length - 1][1] - s.arrivals[0][1];
+  const rate = span > 1 ? got / span : s.fs, level = hum();
+  facts.rate(`${rate.toFixed(0)} of ${s.fs}`, Math.abs(rate / s.fs - 1) > 0.05);
+  facts.lost(String(s.lost), s.lost > 0);
+  facts.swing(`${(high - low).toFixed(0)} µV`, high - low < 1);
+  facts.hum(`${level.toFixed(level < 10 ? 1 : 0)} µV`, level > 100);
+  facts.clip(limited ? `${(100 * limited / n).toFixed(1)}% of the time` : "Never", limited > 0);
+}
+setInterval(update, 250);
+
+function draw() {
+  requestAnimationFrame(draw);
+  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, css = getComputedStyle(document.documentElement);
+  canvas.width = w * ratio; canvas.height = h * ratio;
+  const g = canvas.getContext("2d");
+  g.scale(ratio, ratio);
+  const color = name => css.getPropertyValue(name);
+  if (!s || !s.count) return;
+  const n = Math.min(s.count, s.size), at = i => s.data[(s.count - n + i) % s.size];
+  let most = RANGE[s.mode] || 400;
+  for (let i = 0; i < n; i++) most = Math.max(most, 1.15 * Math.abs(at(i)));
+  shown += (most - shown) * 0.12;
+  const X = i => 74 + (w - 90) * (i + s.size - n) / s.size, Y = v => h / 2 - v / shown * (h / 2 - 26);
+  g.font = "13px system-ui, sans-serif"; g.textBaseline = "middle"; g.textAlign = "right"; g.lineWidth = 1;
+  const step = [20, 50, 100, 200, 500, 1000, 2000, 5000].find(x => shown / x < 3) || 10000;
+  for (let v = -Math.floor(shown / step) * step; v <= shown; v += step) {
+    g.strokeStyle = color("--line"); g.beginPath(); g.moveTo(74, Y(v)); g.lineTo(w - 16, Y(v)); g.stroke();
+    g.fillStyle = color("--ink-2"); g.fillText(`${v} µV`, 67, Y(v));
+  }
+  g.strokeStyle = color("--" + (s.mode || "eog")); g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
+  for (let i = 0; i < n; i++) g.lineTo(X(i), Y(at(i)));
+  g.stroke();
+}
+draw();
+
+const EVENTS = { eog: [["Blink", "blink"], ["Look left", "look_left"], ["Look right", "look_right"]], ecg: [["Startle", "startle"]], emg: [["Clench", "clench"]], eeg: [["Close eyes", "eyes_closed"], ["Open eyes", "eyes_open"]] };
+Exg.start({
+  sim: mode => [...(EVENTS[mode] || []), ["Electrode pop", "pop"]].map(([label, type]) => ({ label, event: { type } })),
+  onReady([p]) {
+    const w = p.welcome, size = Math.round(SECONDS * p.fs);
+    s = { fs: p.fs, mode: w.mode, size, data: new Float32Array(size), count: 0, lost: 0, next: null, arrivals: [[performance.now(), 0]],
+          limit: w.vcc && w.gain ? w.vcc / 2 / w.gain * 1e6 : Infinity };
+    const parts = [w.mode && w.mode.toUpperCase(), w.source && `by ${w.source === "ble" ? "Bluetooth" : w.source}`, w.gain && `gain ${w.gain}x`, w.adc_bits && `${w.adc_bits}-bit ADC`, w.vcc && `${w.vcc} V supply`];
+    document.getElementById("source").textContent = parts.filter(Boolean).join(", ");
+  },
+  onLost() { s = null; document.getElementById("source").textContent = "Waiting for a signal"; for (const f of Object.values(facts)) f("–"); },
+  onSample(i, uV, t, n) {
+    if (i > 0 || !s) return;
+    if (s.next !== null && n > s.next) s.lost += n - s.next;
+    s.next = n + 1;
+    s.data[s.count++ % s.size] = uV;
+    const now = performance.now();
+    if (now - s.arrivals[s.arrivals.length - 1][0] > 100) { s.arrivals.push([now, s.count]); if (s.arrivals.length > 50) s.arrivals.shift(); }
+  },
+});
+</script>
+</body>
+</html>
