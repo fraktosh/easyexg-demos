@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eyes-closed lamp</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  /* --light runs from 0 (night) to 1 (lamp on). Two copies of the room are cross-faded. */
+  :root { --light: 1; }
+  body { min-height: 100vh; min-height: 100dvh; background: #10162a; color: #f2ead9; }
+  main { position: relative; overflow: hidden; min-height: 0; display: grid; }
+  #room { position: absolute; inset: 0; width: 100%; height: 100%; } #lit { opacity: var(--light); }
+  .text { position: relative; align-self: center; margin-left: 6vw; max-width: min(44vw, 560px); }
+  .text > * { color: color-mix(in srgb, #3a2413 calc(var(--light) * 100%), #e9e6f4); }
+  h1 { font-size: clamp(34px, 5vw, 74px); line-height: 1.03; letter-spacing: -.022em; text-wrap: balance; min-height: 2.06em; display: flex; align-items: end; }
+  #detail { font-size: clamp(16px, 1.5vw, 21px); margin-top: 16px; max-width: 26em; min-height: 3em; }
+  #meter { margin-top: 24px; } #scale { position: relative; height: 16px; border-radius: 8px; background: color-mix(in srgb, currentColor 22%, transparent); }
+  #now { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 8px; background: currentColor; } .mark { position: absolute; top: -5px; bottom: -5px; width: 3px; background: currentColor; }
+  #meter p { font-size: 15px; margin-top: 8px; display: flex; justify-content: space-between; }
+  @media (max-width: 760px) { #room { width: calc(100% + 60px); } .text { align-self: start; margin: 5vh 7vw 0; max-width: none; } }
+</style>
+</head>
+<body>
+<main>
+  <svg id="room" viewBox="0 0 1280 680" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="950" cy="265" r="620"><stop offset="0" stop-color="#ffe9b0"/><stop offset=".35" stop-color="#fbd48a"/><stop offset="1" stop-color="#efb368"/></radialGradient>
+    </defs>
+    <g><rect width="1280" height="680" fill="#171f3a"/><rect y="560" width="1280" height="120" fill="#10162a"/>
+      <g><rect x="690" y="70" width="130" height="170" fill="#26345f"/><circle cx="782" cy="112" r="17" fill="#e9e6f4"/><path d="M755 70v170M690 155h130" stroke="#10162a" stroke-width="7"/></g>
+      <path d="M1010 560V410q0-38 40-38h120q40 0 40 38v150Z" fill="#232d52"/><path d="M985 470q0-26 26-26t26 26v45h146v-45q0-26 26-26t26 26v112H985Z" fill="#2a3560"/>
+      <path d="M946 300h8v262h-8zM905 562h90v10h-90z" fill="#3a4470"/><path d="M905 170h90l45 130H860Z" fill="#33406e"/></g>
+    <g id="lit"><rect width="1280" height="680" fill="url(#glow)"/><rect y="560" width="1280" height="120" fill="#b9733d"/>
+      <g><rect x="690" y="70" width="130" height="170" fill="#59658f"/><circle cx="782" cy="112" r="17" fill="#f4ecd8"/><path d="M755 70v170M690 155h130" stroke="#fff4d8" stroke-width="7"/></g>
+      <path d="M1010 560V410q0-38 40-38h120q40 0 40 38v150Z" fill="#a8432f"/><path d="M985 470q0-26 26-26t26 26v45h146v-45q0-26 26-26t26 26v112H985Z" fill="#bf5138"/>
+      <path d="M946 300h8v262h-8zM905 562h90v10h-90z" fill="#5c3a1f"/><path d="M905 170h90l45 130H860Z" fill="#fffbe8"/></g>
+  </svg>
+  <section class="text">
+    <h1 role="status">Waiting for a signal</h1>
+    <p id="detail"></p>
+    <div id="meter" hidden><div id="scale"><div id="now"></div><div class="mark" id="close"></div></div><p class="num"><span id="ratio"></span><span id="lamp"></span></p></div>
+  </section>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), h1 = document.querySelector("h1");
+const DIM = Exg.option("dim", 5, 0, 100) / 100, FADE = Exg.option("fade", 2, 0.1, 30), FULL = 4; // FULL = end of the meter
+let brain = null, light = 1, last = performance.now();
+
+function say(title, detail) {
+  if (h1.textContent !== title) h1.textContent = title;
+  if ($("detail").textContent !== detail) $("detail").textContent = detail;
+}
+const place = ratio => `${100 * Math.min(1, Math.max(0, ratio / FULL))}%`;
+
+function draw(now) {
+  const dt = Math.min(0.1, (now - last) / 1000), target = brain?.closed ? DIM : 1;
+  last = now;
+  light += Math.sign(target - light) * Math.min(Math.abs(target - light), dt / FADE);
+  document.documentElement.style.setProperty("--light", light.toFixed(3));
+  $("meter").hidden = !brain?.calibrated;
+  if (!brain) say("Waiting for a signal", "");
+  else if (!brain.calibrated) say("Keep your eyes open", `Learning your normal alpha level: ${Math.ceil((brain.ready - brain.n) / brain.fs)} s`);
+  else if (brain.closed) say("Good night", "Your alpha waves went up. Open your eyes to turn the lamp back on.");
+  else say("Close your eyes", "The lamp dims when your alpha waves rise. That takes a few seconds.");
+  if (brain?.calibrated) {
+    $("now").style.width = place(brain.ratio);
+    $("close").style.left = place(brain.closed ? brain.openAt : brain.closeAt);
+    $("ratio").textContent = `Alpha ${brain.ratio.toFixed(1)}x normal`;
+    $("lamp").textContent = `Lamp ${Math.round(100 * light)}%`;
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+Exg.start({
+  mode: "eeg",
+  sim: [{ label: "Close eyes", event: { type: "eyes_closed" } }, { label: "Open eyes", event: { type: "eyes_open" } }],
+  onReady([p]) { brain = new ExgDetect.AlphaDetector(p.fs, { mains: p.mains }); },
+  onLost() { brain = null; },
+  onSample(i, uV, t) { if (i === 0) brain?.push(uV, t); },
+});
+</script>
+</body>
+</html>
