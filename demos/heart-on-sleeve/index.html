@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heart on sleeve</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  body { min-height: 100vh; min-height: 100dvh; color: #eef0f7;
+         background: #33456b repeating-linear-gradient(58deg, transparent 0 3px, rgb(255 255 255 / .05) 3px 4px, rgb(10 18 40 / .12) 4px 6px); }
+  main { display: grid; place-items: center; padding: 4vh 4vw; }
+  .patch { padding: clamp(12px, 2vw, 26px); border-radius: 22px; background: #1d2740; outline: 3px dashed #e8c27a; outline-offset: -11px; box-shadow: 0 10px 26px rgb(8 14 32 / .45); width: min(92vw, 148vh, 1250px); }
+  canvas { display: block; width: 100%; aspect-ratio: 2; background: #07080c; border-radius: 8px; }
+  .exg-foot { background: #1d2740; opacity: 1; }
+</style>
+</head>
+<body>
+<main><div class="patch"><canvas id="matrix" role="img" aria-label="Heart on a 64 by 32 LED matrix"></canvas></div></main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const W = 64, H = 32, canvas = document.getElementById("matrix"), g = canvas.getContext("2d");
+// 3x5 digits, one octal digit per row, 4 = left column
+const DIGITS = ["75557", "26227", "71747", "71717", "55711", "74717", "74757", "71222", "75757", "75717"];
+let heart = null, beatAt = -Infinity, bpm = null;
+
+/** 0 = small, 1 = fully expanded, s seconds after the beat arrived. Two thumps, like "lub-dub". */
+const pulse = s => s < 0 ? 0 : Math.exp(-s / 0.13) * Math.min(1, s / 0.03) + 0.45 * Math.exp(-Math.abs(s - 0.27) / 0.07);
+
+/** Colour of one LED as [r, g, b], 0..255. The README describes the same picture for firmware. */
+function led(x, y, beat) {
+  const size = 11.2 + 2.6 * beat;                       // half the width of the heart, in LEDs
+  const u = (x - 19.5) / size * 1.15, v = (16 - y) / size * 1.15;
+  const inside = (u * u + v * v - 1) ** 3 - u * u * v ** 3;
+  if (inside <= 0) {
+    const shade = 0.42 + 0.58 * beat, light = Math.max(0, 1 - Math.hypot(u + 0.42, v - 0.5) * 2.6) * 0.75;
+    return [255 * shade, 28 + 190 * light * shade, 52 + 170 * light * shade];
+  }
+  return [0, 0, 0];
+}
+/** The heart rate in the 3x5 font at double size, right-aligned. */
+function digitLit(x, y) {
+  const text = bpm === null ? "" : String(Math.round(bpm)), col = x - (62 - text.length * 8), row = y - 11;
+  if (col < 0 || row < 0 || row >= 10 || col % 8 >= 6) return false;
+  const digit = text[Math.floor(col / 8)];
+  return digit !== undefined && (DIGITS[digit][row >> 1] >> (2 - (col % 8 >> 1)) & 1) === 1;
+}
+
+function draw() {
+  const ratio = devicePixelRatio || 1, width = Math.round(canvas.clientWidth * ratio);
+  if (canvas.width !== width) { canvas.width = width; canvas.height = width / 2; }
+  const cell = width / W, beat = heart ? pulse(performance.now() / 1000 - beatAt) : 0;
+  g.fillStyle = "#07080c"; g.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let [r, gr, b] = digitLit(x, y) ? [255, 190, 90] : led(x, y, beat);
+    if (!heart) r = gr = b = (r + gr + b) / 9;              // grey while there is no signal
+    const on = r + gr + b > 0;
+    g.fillStyle = on ? `rgb(${r} ${gr} ${b})` : "#171a22";
+    g.beginPath(); g.arc((x + 0.5) * cell, (y + 0.5) * cell, cell * (on ? 0.43 : 0.3), 0, 7); g.fill();
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+
+Exg.start({
+  mode: "ecg",
+  sim: [{ label: "Startle", event: { type: "startle", bpm: 35 } }, { label: "Slow, 55 bpm", event: { type: "set_hr", bpm: 55 } }, { label: "Fast, 110 bpm", event: { type: "set_hr", bpm: 110 } }],
+  onReady([p]) { heart = new ExgDetect.HeartDetector(p.fs, { mains: p.mains }); },
+  onLost() { heart = null; bpm = null; },
+  onSample(i, uV, t) {
+    if (i > 0 || !heart) return;
+    for (const e of heart.push(uV, t)) if (e.type === "beat") {
+      beatAt = performance.now() / 1000;
+      if (e.hr !== null) { bpm = e.hr; canvas.setAttribute("aria-label", `Heart on an LED matrix, ${Math.round(bpm)} beats per minute`); }
+    }
+  },
+});
+</script>
+</body>
+</html>
