@@ -12,6 +12,10 @@ Look right for the next slide, look left for the previous one. There are two ver
 
 In spite of the name, winks are not used. Looks to the side are easier to tell apart.
 
+![Wink clicker, recorded with a simulated signal](../../media/wink-clicker.gif)
+
+[Video, 23 seconds](../../media/wink-clicker.mp4), recorded with a simulated signal.
+
 **Signal:** EOG (the electrical field of the eyes), one channel.
 
 > [!WARNING]

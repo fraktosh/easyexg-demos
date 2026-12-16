@@ -9,6 +9,10 @@ Close your eyes and the lamp goes dark. Open them and it comes back. In most peo
 **alpha** rhythm, gets stronger when the eyes close. The page watches that rhythm. `lamp_out.py` does the same for a
 real lamp, through a webhook or MQTT.
 
+![Eyes-closed lamp, recorded with a simulated signal](../../media/eyes-closed-lamp.gif)
+
+[Video, 25 seconds](../../media/eyes-closed-lamp.mp4), recorded with a simulated signal.
+
 **Signal:** EEG (the electrical signal of the brain), one channel.
 
 ## Run it with the simulator

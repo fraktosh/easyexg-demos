@@ -11,6 +11,10 @@ player's heartbeat. If a heart rate jumps, the card shows a **bluff alert**.
 This is a party game. A fast heart does not show that someone is lying. It can also mean a great hand, a joke, or
 too much coffee.
 
+![Poker face, recorded with a simulated signal](../../media/poker-face.gif)
+
+[Video, 25 seconds](../../media/poker-face.mp4), recorded with a simulated signal.
+
 **Signal:** ECG (the electrical signal of the heart), one channel per player.
 
 ## Run it with the simulator

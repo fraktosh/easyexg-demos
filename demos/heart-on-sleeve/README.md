@@ -8,6 +8,10 @@
 A heart on a 64x32 LED matrix that beats with yours. The browser shows a virtual matrix. `matrix_serial.py` sends the
 beats to a real one.
 
+![Heart on sleeve, recorded with a simulated signal](../../media/heart-on-sleeve.gif)
+
+[Video, 26 seconds](../../media/heart-on-sleeve.mp4), recorded with a simulated signal.
+
 **Signal:** ECG (the electrical signal of the heart), one channel.
 
 > [!WARNING]

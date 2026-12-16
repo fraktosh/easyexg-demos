@@ -13,6 +13,10 @@ in the [PiEEG-server](https://github.com/pieeg-club/PiEEG-server) frame format, 
 EasyEXG  OUT ->  Arduino / ESP32  -- serial or BLE ->  bridge.py  -- WebSocket ->  demo
 ```
 
+![EasyEXG bridge, recorded with a simulated signal](../../media/easyexg-bridge.gif)
+
+[Video, 23 seconds](../../media/easyexg-bridge.mp4), recorded with a simulated signal.
+
 **Signal:** any of the four (ECG, EMG, EOG, EEG).
 
 ## Try it without hardware
