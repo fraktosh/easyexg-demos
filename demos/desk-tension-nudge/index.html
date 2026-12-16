@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk tension nudge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --wall: #dfe8dc; --ink: #1f2d26; --ink-2: #51635a; --skin: #b97a56; --shirt: #2f6d5c; --hair: #2b211c; --warm: #d9622b; --line: #a9bbaa; }
+  body { min-height: 100vh; min-height: 100dvh; background: var(--wall); color: var(--ink); transition: background .6s; }
+  body.nudge { --wall: #f6cfae; --line: #d8a37b; }
+  main { display: grid; grid-template-columns: 1.1fr 1fr; align-items: end; gap: 4vw; padding: 0 6vw; max-width: 1500px; margin: 0 auto; width: 100%; }
+  #person { width: 100%; max-height: calc(100vh - 70px); display: block; } #shoulders { transition: transform .25s; }
+  .panel { align-self: center; padding: 4vh 0; max-width: 470px; }
+  h1 { font-size: clamp(32px, 4vw, 58px); line-height: 1.06; letter-spacing: -.02em; min-height: 2.12em; display: flex; align-items: end; text-wrap: balance; }
+  #time { font-size: clamp(19px, 1.8vw, 25px); margin: 22px 0 8px; }
+  .bar { height: 22px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 13%, transparent); overflow: hidden; } .bar div { height: 100%; width: 100%; transform: translateX(-100%); background: var(--shirt); border-radius: 11px; } .nudge .bar div, .tense .bar div { background: var(--warm); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 18px; margin: 24px 0; color: var(--ink-2); } dt { font-weight: 400; } dd { margin: 0; color: var(--ink); font-weight: 600; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } input { font: inherit; width: 5.2em; padding: 7px 10px; border: 1.5px solid var(--ink-2); border-radius: 8px; background: #fff; color: var(--ink); }
+  form button { border: 1.5px solid var(--ink); border-radius: 8px; padding: 7px 15px; background: transparent; color: var(--ink); font-weight: 600; } form button[aria-pressed=true] { background: var(--ink); color: #fff; }
+  #fast { margin-top: 14px; color: var(--ink-2); }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } #person { max-height: 38vh; order: 2; } .panel { padding: 3vh 0 0; } }
+</style>
+</head>
+<body>
+<main>
+  <svg id="person" viewBox="0 0 520 560" aria-hidden="true">
+    <path d="M222 170h76v110h-76z" fill="var(--skin)"/>
+    <g id="shoulders"><path d="M214 248C150 262 96 276 78 330L46 640h428L442 330c-18-54-72-68-136-82q-46 34-92 0Z" fill="var(--shirt)"/>
+      <path d="M130 372l-14 210M390 372l14 210" stroke="#1f2d26" stroke-opacity=".28" stroke-width="5" stroke-linecap="round"/>
+      <g id="glow" fill="var(--warm)" opacity="0"><ellipse cx="163" cy="284" rx="48" ry="19" transform="rotate(-17 163 284)"/><ellipse cx="357" cy="284" rx="48" ry="19" transform="rotate(17 357 284)"/></g>
+      <g fill="#fff" stroke="#1f2d26" stroke-width="3"><circle cx="338" cy="277" r="9"/><circle cx="368" cy="287" r="9"/></g></g>
+    <ellipse cx="260" cy="112" rx="72" ry="86" fill="var(--hair)"/><circle cx="260" cy="34" r="27" fill="var(--hair)"/>
+  </svg>
+  <section class="panel">
+    <h1 role="status">Waiting for a signal</h1>
+    <p id="time" class="num">Tense for 0 s</p>
+    <div class="bar"><div></div></div>
+    <dl class="num"><dt>Muscle activity</dt><dd id="level">–</dd><dt>Nudges so far</dt><dd id="nudges">0</dd></dl>
+    <form><label for="seconds">Nudge me after</label><input id="seconds" type="number" min="1" max="3600" step="1"><span>seconds</span>
+      <button id="alerts" type="button" aria-pressed="false">Sound and notifications</button></form>
+    <p id="fast" hidden></p>
+  </section>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const SPEED = Exg.option("speed", 1, 0.1, 1000); // demo only: one tense second counts as SPEED seconds
+let muscle = null, timer = null, nudges = 0, audio = null, lastDraw = 0, nudging = false;
+$("#seconds").value = Exg.option("seconds", 60, 1, 3600);
+$("#fast").hidden = SPEED === 1;
+$("#fast").textContent = `Demo speed: 1 tense second counts as ${SPEED} seconds.`;
+
+function newTimer() { timer = new ExgDetect.TensionTimer({ seconds: Number($("#seconds").value) || 60, gap: Exg.option("gap", 1, 0, 60), speed: SPEED }); }
+$("#seconds").onchange = e => { e.target.value = Math.min(3600, Math.max(1, Math.round(e.target.value) || 60)); newTimer(); };
+$("form").onsubmit = e => { e.preventDefault(); $("#seconds").blur(); };
+
+$("#alerts").onclick = async () => {
+  const on = $("#alerts").getAttribute("aria-pressed") !== "true";
+  $("#alerts").setAttribute("aria-pressed", on);
+  if (!on) return;
+  audio ||= new AudioContext(); // browsers allow sound only after a click
+  if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+};
+
+function nudge() {
+  $("#nudges").textContent = ++nudges;
+  if ($("#alerts").getAttribute("aria-pressed") !== "true") return;
+  [523, 392].forEach((frequency, i) => {
+    const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + i * 0.28;
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, at); gain.gain.exponentialRampToValueAtTime(0.16, at + 0.02); gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.7);
+    osc.connect(gain).connect(audio.destination); osc.start(at); osc.stop(at + 0.75);
+  });
+  if ("Notification" in window && Notification.permission === "granted")
+    new Notification("Let your shoulders drop", { body: `They have been tense for ${timer.seconds} seconds.`, tag: "tension" });
+}
+
+function draw() {
+  const share = Math.min(1, timer.elapsed / timer.seconds), tense = muscle.tense || timer.elapsed > 0;
+  nudging = timer.alerted;
+  document.body.classList.toggle("nudge", nudging);
+  document.body.classList.toggle("tense", tense);
+  const title = nudging ? "Let your shoulders drop" : tense ? "Your shoulders are tense" : "Relaxed";
+  if ($("h1").textContent !== title) $("h1").textContent = title;
+  document.title = nudging ? "Shoulders! – Desk tension nudge" : "Desk tension nudge";
+  $("#time").textContent = `Tense for ${Math.floor(timer.elapsed)} of ${timer.seconds} s`;
+  $(".bar div").style.transform = `translateX(${100 * share - 100}%)`;
+  $("#level").textContent = `${Math.round(muscle.envelope)} µV, at rest ${Math.round(muscle.rest)} µV`;
+  $("#shoulders").style.transform = `translateY(${-34 * Math.min(1, 1.6 * muscle.level)}px)`;
+  $("#glow").setAttribute("opacity", tense ? 0.35 + 0.5 * share : 0);
+}
+
+Exg.start({
+  mode: "emg",
+  sim: [{ label: "Hold to tense", hold: [{ type: "clench_start", force: 35 }, { type: "clench_stop" }] }, { label: "Tense for 8 s", event: { type: "clench", force: 35, duration: 8 } }],
+  onReady([p]) { muscle = new ExgDetect.MuscleDetector(p.fs, { mains: p.mains }); newTimer(); },
+  onLost() { muscle = null; document.body.className = ""; $("h1").textContent = "Waiting for a signal"; },
+  onSample(i, uV, t) {
+    if (i > 0 || !muscle) return;
+    muscle.push(uV, t);
+    for (const _ of timer.push(muscle.tense, t)) nudge();
+    if (t - lastDraw > 0.05 || t < lastDraw) { lastDraw = t; draw(); }
+  },
+});
+</script>
+</body>
+</html>
