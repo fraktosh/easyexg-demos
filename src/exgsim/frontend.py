@@ -41,7 +41,7 @@ class Artifacts(Source):
         self._wander_uv = WANDER_UV[mode]
         self._phase = rng.uniform(0, 2 * np.pi, 2)
         self._drift = 0.0
-        self._drift_noise = band_noise(0.02, 0.4, fs, rng, order=1)
+        self._drift_noise = band_noise(0.02, 0.4, fs, rng, order=2)
         self._mains_am = band_noise(0.05, 0.5, fs, rng, order=1)
         self._transients = Overlay()
         for kind, rate in (("pop", pops_per_min), ("motion", motions_per_min)):
