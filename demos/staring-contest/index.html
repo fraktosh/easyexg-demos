@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staring contest</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --one: #2346c4; --two: #b93c0a; --ink: #14141c; --paper: #fffdf7; --lid-one: #1a3596; --lid-two: #8f2d06; }
+  body { background: var(--ink); color: var(--paper); height: 100vh; height: 100dvh; }
+  main { display: grid; grid-template-columns: 1fr 1fr; position: relative; min-height: 0; }
+  .side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; min-width: 0;
+          padding: 3vh 3vw 15vh; transition: filter .4s, flex .4s; }
+  .side.one { background: var(--one); } .side.two { background: var(--two); }
+  .side svg { width: min(34vw, 66vh); overflow: visible; }
+  .name { width: 62%; border: 0; background: transparent; color: inherit; text-align: center; font: 700 clamp(22px, 3.4vw, 46px)/1.2 system-ui, sans-serif; }
+  .name:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+  .verdict { min-height: 1.4em; font-size: clamp(17px, 2vw, 28px); font-weight: 600; }
+  .lost { filter: grayscale(.85) brightness(.6); }
+  .centre { position: absolute; left: 50%; top: 54%; translate: -50% -50%; display: grid; place-items: center; text-align: center;
+            width: clamp(150px, 19vw, 250px); aspect-ratio: 1; border-radius: 50%; background: var(--ink); padding: 14px; }
+  #clock { font-size: clamp(34px, 5vw, 66px); font-weight: 750; line-height: 1; }
+  #hint { font-size: clamp(12px, 1.15vw, 15px); opacity: .85; margin-top: 6px; }
+  #go { border: 0; border-radius: 999px; background: var(--paper); color: var(--ink); font-weight: 700; padding: 9px 18px; margin-top: 8px; white-space: nowrap; }
+  #go:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+  .history { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 22px;
+             padding: 12px 4vw; background: rgb(0 0 0 / .28); }
+  .score { font-size: clamp(24px, 3vw, 40px); font-weight: 750; } .score:first-child { text-align: right; }
+  #rounds { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; min-height: 44px; align-items: center; }
+  #rounds li { display: grid; place-items: center; min-width: 58px; border-radius: 8px; padding: 3px 9px; font-size: 13px; line-height: 1.3; background: #55555f; }
+  #rounds li.one { background: var(--one); box-shadow: 0 0 0 1.5px var(--paper); } #rounds li.two { background: var(--two); box-shadow: 0 0 0 1.5px var(--paper); }
+  #rounds small { opacity: .9; }
+  .solo main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: var(--one); padding-bottom: 70px; }
+  .solo .side.two, .solo .score { display: none; } .solo .side.one { padding: 0; margin: 0; gap: 1vh; width: 100%; filter: none; }
+  .solo .side svg { width: min(70vw, 52vh); } .solo .centre { position: static; translate: none; width: clamp(150px, 27vh, 230px); }
+  .solo .history { display: flex; justify-content: center; }
+  @media (max-width: 720px) {
+    .side svg { width: 40vw; } .name { width: 94%; } .side { padding-top: 0; justify-content: flex-start; margin-top: 12vh; }
+    main { background: linear-gradient(90deg, var(--one) 50%, var(--two) 50%); } .side.one, .side.two { background: none; }
+    .centre { top: 62%; } #rounds li:nth-last-child(n + 4) { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="side one"><svg viewBox="0 0 400 260" aria-hidden="true"></svg>
+    <input class="name" value="Player 1" aria-label="Name of player 1" maxlength="18"><p class="verdict"></p></section>
+  <section class="side two"><svg viewBox="0 0 400 260" aria-hidden="true"></svg>
+    <input class="name" value="Player 2" aria-label="Name of player 2" maxlength="18"><p class="verdict"></p></section>
+  <div class="centre"><div><div id="clock" class="num">0.0</div><p id="hint">First blink loses</p><button id="go" type="button" disabled>Start</button></div></div>
+  <div class="history"><div class="score num">0</div><ol id="rounds" aria-label="Rounds"></ol><div class="score num">0</div></div>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const FAIR_WAIT = 0.25;   // a long blink is detected later than a short one, so wait before judging
+const SAME_TIME = 0.02;   // closer than this is a draw
+const names = $$(".name"), verdicts = $$(".verdict"), sides = $$(".side"), scores = $$(".score");
+let detectors = [], now = 0, round = null, wins = [0, 0], count = 0, solo = false, best = 0;
+
+// ---- eyes -------------------------------------------------------------
+const eyes = $$("svg").map((svg, i) => {
+  const iris = i ? "#e8833a" : "#5b8def", lid = `var(--lid-${i ? "two" : "one"})`;
+  svg.innerHTML = `<defs><clipPath id="c${i}"><path d="M10 130 Q200 -50 390 130 Q200 310 10 130Z"/></clipPath></defs>
+    <g clip-path="url(#c${i})"><rect width="400" height="260" fill="#fffdf7"/>
+      <g class="ball"><circle cx="200" cy="130" r="74" fill="${iris}"/><circle cx="200" cy="130" r="74" fill="none" stroke="#14141c" stroke-opacity=".35" stroke-width="7"/>
+      <circle cx="200" cy="130" r="35" fill="#14141c"/><circle cx="225" cy="103" r="13" fill="#fff"/></g>
+      <path class="lid" fill="${lid}"/></g>
+    <path d="M10 130 Q200 -50 390 130 Q200 310 10 130Z" fill="none" stroke="#14141c" stroke-width="9" stroke-linejoin="round"/>`;
+  return { ball: svg.querySelector(".ball"), lid: svg.querySelector(".lid"), shut: 0, target: 0, blinkUntil: 0, x: 0, y: 0 };
+});
+function drawEyes(ms) {
+  eyes.forEach((e, i) => {
+    const lost = round?.loser === i;
+    e.target = lost ? 0.8 : ms < e.blinkUntil ? 1 : 0.06;
+    e.shut += (e.target - e.shut) * (e.target > e.shut ? 0.45 : 0.16);
+    const low = -50 + e.shut * 360; // control point of the lid's lower edge
+    e.lid.setAttribute("d", `M0 -10 H400 V130 H390 Q200 ${low} 10 130 H0Z`);
+    e.x = (i ? -20 : 20) + Math.sin(ms / 900 + i * 2) * 5; // each eye looks at the other player
+    e.y = Math.cos(ms / 1300 + i) * 4;
+    e.ball.setAttribute("transform", `translate(${e.x} ${e.y})`);
+  });
+  if (round?.state === "staring") $("#clock").textContent = Math.max(0, now - round.start).toFixed(1);
+  requestAnimationFrame(drawEyes);
+}
+requestAnimationFrame(drawEyes);
+
+// ---- sound ------------------------------------------------------------
+let audio;
+function tone(freq, seconds, type = "square", volume = 0.12) {
+  if (!audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  gain.gain.setValueAtTime(volume, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + seconds);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(); osc.stop(audio.currentTime + seconds);
+}
+const buzzer = () => { tone(98, 0.7, "sawtooth", 0.22); tone(104, 0.7, "sawtooth", 0.22); };
+
+// ---- game -------------------------------------------------------------
+function setState(state) { round.state = state; document.body.dataset.state = state; }
+const pause = s => new Promise(r => setTimeout(r, s * 1000));
+
+async function play() {
+  audio ||= new AudioContext();
+  const mine = round = { state: "", blinks: [], loser: null };
+  setState("countdown");
+  $("#go").hidden = true;
+  verdicts.forEach(v => v.textContent = "");
+  sides.forEach(s => s.classList.remove("lost"));
+  $("#hint").textContent = "Blink now, then keep your eyes open";
+  for (const n of [3, 2, 1]) {
+    $("#clock").textContent = n;
+    tone(440, 0.12);
+    await pause(1);
+    if (round !== mine) return; // signal lost
+  }
+  tone(880, 0.25);
+  round.start = now;
+  $("#hint").textContent = "Stare";
+  setState("staring");
+}
+
+function onBlink(player, event) {
+  eyes[player].blinkUntil = performance.now() + 160;
+  if (round?.state !== "staring" || event.t_onset < round.start) return;
+  if (!round.blinks.some(b => b.player === player)) round.blinks.push({ player, at: event.t_onset });
+  round.judgeAt ??= now + FAIR_WAIT;
+}
+
+function judge() {
+  const [first, second] = round.blinks.sort((a, b) => a.at - b.at);
+  const draw = second && second.at - first.at < SAME_TIME;
+  const seconds = first.at - round.start;
+  $("#clock").textContent = seconds.toFixed(1);
+  buzzer();
+  count++;
+  const item = Exg.el("li", {}, Exg.el("span", { className: "num", textContent: seconds.toFixed(1) + " s" }));
+  if (draw) {
+    verdicts.forEach(v => v.textContent = "Same moment: a draw");
+    item.append(Exg.el("small", { textContent: "draw" }));
+  } else if (solo) {
+    round.loser = 0;
+    const record = seconds > best;
+    best = Math.max(best, seconds);
+    verdicts[0].textContent = count === 1 ? "Blinked" : record ? "New record" : `Blinked. Your record is ${best.toFixed(1)} s`;
+    item.className = record ? "one" : "";
+  } else {
+    const winner = 1 - first.player;
+    round.loser = first.player;
+    scores[winner].textContent = ++wins[winner];
+    sides[first.player].classList.add("lost");
+    verdicts[first.player].textContent = "Blinked";
+    verdicts[winner].textContent = `Wins round ${count}`;
+    item.className = winner ? "two" : "one";
+    item.append(Exg.el("small", { textContent: names[winner].value }));
+  }
+  $("#rounds").append(item);
+  while ($("#rounds").children.length > 7) $("#rounds").firstChild.remove();
+  $("#hint").textContent = "";
+  $("#go").textContent = "Next round";
+  $("#go").hidden = false;
+  setState("over");
+}
+
+$("#go").onclick = play;
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target === document.body && !$("#go").hidden && !$("#go").disabled) { e.preventDefault(); play(); }
+});
+
+Exg.start({
+  mode: "eog", players: 2,
+  sim: [{ label: "Player 1 blinks", event: { type: "blink", player: 0 } }, { label: "Player 2 blinks", event: { type: "blink", player: 1 } }],
+  onReady(players) {
+    detectors = players.slice(0, 2).map(p => new ExgDetect.EyeDetector(p.fs, { mains: p.mains }));
+    solo = detectors.length === 1;
+    document.body.classList.toggle("solo", solo);
+    $("#hint").textContent = solo ? "Solo. For two: --players 2" : "First blink loses";
+    $("#go").disabled = false;
+  },
+  onLost() {
+    detectors = []; round = null;
+    $("#go").disabled = true; $("#go").hidden = false;
+    document.body.dataset.state = "";
+    verdicts.forEach(v => v.textContent = "");
+    sides.forEach(s => s.classList.remove("lost"));
+    $("#hint").textContent = "No signal";
+  },
+  onSample(player, uV, t) {
+    now = t;
+    for (const e of detectors[player]?.push(uV, t) || []) if (e.type === "blink") onBlink(player, e);
+    if (round?.state === "staring" && round.judgeAt && t >= round.judgeAt) judge();
+  },
+});
+</script>
+</body>
+</html>

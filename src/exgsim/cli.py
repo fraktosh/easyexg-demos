@@ -81,7 +81,8 @@ def replay_parser() -> argparse.ArgumentParser:
 
 
 async def serve(engine, args, layout: str = "channels", keys: bool = False) -> None:
-    ports = make_ports(engine, args.port, layout)
+    extra = {"control_port": args.control_port} if args.control_port else {}
+    ports = make_ports(engine, args.port, layout, extra)
     numbers = [p.port for p in ports]
     http, serving = None, False
     if args.control_port:
