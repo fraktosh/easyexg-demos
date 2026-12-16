@@ -8,42 +8,49 @@
 <style>
   :root {
     color-scheme: light;
-    --page: #f5f5f3; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
-    --line: #e4e4e1; --series: #257de0; --on: #191919; --on-ink: #ffffff; --bad: #c22f30;
+    --page: #f4f4f2; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --edge: #e2e2de;
+    --grid: #efefec; --mark: #c9c9c4; --pill: #f4f4f2; --on: #191919; --on-ink: #ffffff; --bad: #c22f30;
+    --ecg: #ec4647; --emg: #257de0; --eog: #008a17; --eeg: #6a4ce2;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
-      --page: #111111; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
-      --line: #2d2d2d; --series: #338ced; --on: #efefef; --on-ink: #191919; --bad: #eb6263;
+      --page: #101010; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --edge: #2b2b2b;
+      --grid: #242424; --mark: #4a4a4a; --pill: #262626; --on: #efefef; --on-ink: #191919; --bad: #eb6263;
+      --ecg: #eb6263; --emg: #338ced; --eog: #0aac23; --eeg: #9887ef;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
-  main { display: grid; gap: 12px; padding: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
-  section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-  h1 { font-size: 17px; margin: 0; }
-  .meta, .state { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .state { margin-left: auto; color: var(--ink); }
-  .plot { position: relative; margin-top: 8px; }
-  canvas { display: block; width: 100%; height: 220px; }
-  .many canvas { height: 130px; }
-  .tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
-         border-radius: 4px; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-  .row > span { color: var(--ink-2); min-width: 58px; }
-  button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
-           background: transparent; color: var(--ink); cursor: pointer; }
+  /* Equal cells that fill the window: four simulators make a symmetric 2 x 2. */
+  main { display: grid; gap: 14px; padding: 14px; min-height: 100vh; min-height: 100dvh;
+         grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(340px, 1fr); }
+  @media (min-width: 900px) { main.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  section { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px; background: var(--surface);
+            border: 1px solid var(--edge); border-radius: 12px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  h1 { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 0; }
+  h1::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--series); }
+  .meta { color: var(--ink-2); font-size: 13px; }
+  .state { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .body, .plots { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .plot { position: relative; flex: 1; min-height: 96px; margin-top: 8px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--edge);
+         border-radius: 6px; padding: 2px 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row { display: flex; gap: 6px; margin-top: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  .row > span { color: var(--ink-2); font-size: 13px; flex: 0 0 60px; }
+  button, select { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid var(--edge);
+           background: transparent; color: var(--ink); cursor: pointer; white-space: nowrap; }
   button:hover { border-color: var(--ink-2); }
-  button:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
+  button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--series); outline-offset: -2px; }
   button[aria-pressed="true"], button:active { background: var(--on); color: var(--on-ink); border-color: var(--on); }
   .error { color: var(--bad); }
   details { margin-top: 8px; }
-  summary { cursor: pointer; color: var(--ink-2); }
-  .scroll { max-height: 190px; overflow: auto; }
+  summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+  .scroll { height: 120px; overflow: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
-  td, th { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--line); }
+  td, th { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--edge); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -66,7 +73,6 @@ const el = (tag, props = {}, ...children) => {
   node.append(...children);
   return node;
 };
-const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 class Trace {
@@ -98,7 +104,7 @@ class Panel {
     this.title = el("h1", { textContent: "Connecting" });
     this.meta = el("span", { className: "meta" });
     this.state = el("span", { className: "state" });
-    this.body = el("div");
+    this.body = el("div", { className: "body" });
     this.error = el("div", { className: "error", hidden: true });
     this.node = el("section", {}, el("header", {}, this.title, this.meta, this.state), this.body, this.error);
     this.run();
@@ -140,9 +146,9 @@ class Panel {
     this.meta.textContent = s.device === "replay"
       ? `${s.source}, ${s.sample_rate} Hz`
       : `simulated, ${s.sample_rate} Hz, gain ${s.gain}x, ${s.adc_bits}-bit ADC`;
-    this.body.className = s.players > 1 ? "many" : "";
+    this.node.style.setProperty("--series", `var(--${NAMES[s.mode] ? s.mode : "eog"})`);
     this.plots = Array.from({ length: s.players }, (_, i) => this.makePlot(i, s));
-    this.body.append(...this.plots.map(p => p.node));
+    this.body.append(el("div", { className: "plots" }, ...this.plots.map(p => p.node)));
     const perPort = s.ws_ports.length > 1;
     s.ws_ports.forEach((port, i) => this.connect(port, perPort ? i : 0));
 
@@ -228,11 +234,12 @@ class Panel {
     const { canvas, trace } = p, ratio = devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !trace.count) return;
-    if (canvas.width !== Math.round(w * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
-    const c = canvas.getContext("2d");
+    const pw = Math.round(w * ratio), ph = Math.round(h * ratio);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    const c = canvas.getContext("2d"), style = getComputedStyle(canvas), css = name => style.getPropertyValue(name).trim();
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, w, h);
-    const left = 48, top = 30, bottom = h - 18, right = w - 4;
+    const left = 48, top = 38, bottom = h - 18, right = w - 4;
     const now = trace.t[(trace.count - 1) % trace.size], t0 = now - this.seconds;
     const X = t => left + (t - t0) / this.seconds * (right - left);
 
@@ -255,7 +262,7 @@ class Panel {
 
     c.font = "11px system-ui, sans-serif";
     c.lineWidth = 1;
-    c.strokeStyle = css("--line");
+    c.strokeStyle = css("--grid");
     c.fillStyle = css("--ink-2");
     c.textAlign = "right";
     c.textBaseline = "middle";
@@ -281,16 +288,27 @@ class Panel {
       if (e.player !== p.index || e.t < t0 || e.t > now) continue;
       const x = Math.round(X(e.t)) + 0.5;
       if (e.type === "r_peak") { c.fillRect(x - 1, top - 5, 2, 5); continue; }
-      c.strokeStyle = css("--ink-2");
+      c.strokeStyle = css("--mark");
       c.beginPath(); c.moveTo(x, top - 4); c.lineTo(x, bottom); c.stroke();
       const name = e.type === "saccade" ? (e.returning ? "back " : "look ") + e.direction : e.type.replace("_", " ");
-      const row = x > edge[0] ? 0 : x > edge[1] ? 1 : -1;
-      if (row >= 0) { c.fillText(name, x + 3, 11 + row * 12); edge[row] = x + c.measureText(name).width + 10; }
+      const wide = c.measureText(name).width + 10, at = Math.min(x, w - wide);
+      const row = at > edge[0] ? 0 : at > edge[1] ? 1 : -1;
+      if (row < 0) continue;
+      c.fillStyle = css("--pill");
+      c.beginPath(); c.roundRect(at, row * 15, wide, 14, 5); c.fill();
+      c.fillStyle = css("--ink-2");
+      c.fillText(name, at + 5, 11 + row * 15);
+      edge[row] = at + wide + 4;
     }
     this.events = this.events.filter(e => e.t > t0 - 5);
 
-    c.strokeStyle = css("--series");
-    c.lineWidth = cols.size < trace.size / 4 ? 1.25 : 2;
+    // Older samples fade, which shows the direction of time.
+    const fade = c.createLinearGradient(left, 0, right, 0);
+    const color = css("--" + (NAMES[this.mode] ? this.mode : "eog"));
+    fade.addColorStop(0, color + "40");
+    fade.addColorStop(0.3, color);
+    c.strokeStyle = fade;
+    c.lineWidth = cols.size < trace.size / 4 ? 1.25 : 1.75;
     c.lineJoin = "round";
     c.beginPath();
     let started = false;
@@ -313,6 +331,7 @@ class Panel {
 }
 
 const main = document.querySelector("main");
+main.classList.toggle("grid", controlPorts.length > 1);
 for (const port of controlPorts) main.append(new Panel(port).node);
 </script>
 </body>

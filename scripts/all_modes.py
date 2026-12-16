@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run one simulator per mode and open the live plot of all four. Ctrl-C stops."""
 
+import signal
 import subprocess
 import sys
 import time
@@ -8,6 +9,7 @@ import webbrowser
 
 MODES = {"ecg": (1616, 8616), "emg": (1626, 8617), "eog": (1636, 8618), "eeg": (1646, 8619)}
 
+signal.signal(signal.SIGTERM, signal.default_int_handler)  # stop the simulators then too
 processes = [subprocess.Popen([sys.executable, "-m", "exgsim.cli", "--mode", mode, "--port", str(ws),
                                "--control-port", str(http), "--no-keys"])
              for mode, (ws, http) in MODES.items()]

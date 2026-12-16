@@ -14,14 +14,19 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import re
+import shutil
 import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SITE = "https://physionet.org"
+CONNECTIONS = 16
+PIECE = 256 * 1024
 DATA = Path(__file__).resolve().parent.parent / "data"
 ODC_BY = "Open Data Commons Attribution License v1.0"
 CC_BY = "Creative Commons Attribution 4.0 International Public License"
@@ -65,33 +70,59 @@ def get(url: str) -> bytes:
         return response.read()
 
 
-def fetch(url: str, target: Path, attempts: int = 20) -> None:
-    """Download to ``target``; after a dropped connection, continue where it stopped."""
-    part = target.with_name(target.name + ".part")
+def fetch_range(url: str, first: int, last: int, target: Path, attempts: int = 10) -> None:
+    """Download bytes first..last of ``url`` into ``target``, with retries."""
+    if target.exists():
+        return
+    headers = {"User-Agent": "python-urllib", "Range": f"bytes={first}-{last}"}
     for attempt in range(1, attempts + 1):
-        have = part.stat().st_size if part.exists() else 0
-        headers = {"User-Agent": "python-urllib"} | ({"Range": f"bytes={have}-"} if have else {})
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
-                with open(part, "ab" if response.status == 206 else "wb") as out:
-                    while chunk := response.read(16384):
-                        out.write(chunk)
-                expected = response.headers.get("Content-Length")
-                got = part.stat().st_size - (have if response.status == 206 else 0)
-                if expected and got < int(expected):
-                    raise OSError("connection closed early")
+                body = response.read()
+            if response.status != 206 or len(body) != last - first + 1:
+                raise OSError(f"incomplete answer from the server for {target.name}")
+            part = target.with_name(target.name + ".tmp")
+            part.write_bytes(body)
             part.replace(target)
             return
-        except OSError as exc:
-            if isinstance(exc, urllib.error.HTTPError):
-                if exc.code == 416:  # nothing left to fetch
-                    part.replace(target)
-                    return
-                if exc.code < 500:
-                    raise
-            if attempt == attempts:
+        except (OSError, http.client.HTTPException) as exc:
+            if attempt == attempts or isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
                 raise
             time.sleep(min(attempt, 10))
+
+
+def fetch_all(jobs: list[tuple[str, Path]]) -> None:
+    """Download files in parallel pieces. Some links limit each connection, so
+    many small requests are much faster. Finished pieces survive a restart."""
+
+    def locate(job):
+        request = urllib.request.Request(job[0], headers={"User-Agent": "python-urllib", "Range": "bytes=0-0"})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.url, int(response.headers["Content-Range"].rsplit("/", 1)[1])
+
+    with ThreadPoolExecutor(CONNECTIONS) as pool:
+        pieces = {}
+        for (url, target), (final_url, size) in zip(jobs, pool.map(locate, jobs)):
+            folder = target.with_name(target.name + ".part")
+            folder.mkdir(exist_ok=True)
+            pieces[target] = [
+                (folder / f"{first:012d}", pool.submit(fetch_range, final_url, first, min(first + PIECE, size) - 1,
+                                                       folder / f"{first:012d}"))
+                for first in range(0, size, PIECE)]
+        try:
+            for target, parts in pieces.items():
+                for _, future in parts:
+                    future.result()
+                joined = target.with_name(target.name + ".part") / "joined"
+                with open(joined, "wb") as out:
+                    for path, _ in parts:
+                        out.write(path.read_bytes())
+                joined.replace(target)
+                shutil.rmtree(target.with_name(target.name + ".part"))
+                print(f"  got  {target.name}  {target.stat().st_size / 1e6:.1f} MB", flush=True)
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
 
 def license_on_page(slug: str) -> str | None:
@@ -113,17 +144,15 @@ def download(key: str) -> None:
         raise SystemExit(f"  Stopped: expected '{item['license']}'. Check the page before you use this data.")
     folder = DATA / key
     folder.mkdir(parents=True, exist_ok=True)
-    for name in item["files"]:
-        target = folder / Path(name).name
-        if target.exists():
-            print(f"  have {target.name}", flush=True)
-            continue
-        fetch(f"{SITE}/files/{item['slug']}/{name}", target)
-        digest = hashlib.sha256(target.read_bytes()).hexdigest()
-        if digest != SHA256.get(f"{key}/{target.name}", digest):
+    targets = {folder / Path(name).name: name for name in item["files"]}
+    missing = [t for t in targets if not t.exists()]
+    print(f"  {len(targets) - len(missing)} of {len(targets)} files already here", flush=True)
+    fetch_all([(f"{SITE}/files/{item['slug']}/{targets[t]}", t) for t in missing])
+    for target in targets:
+        if hashlib.sha256(target.read_bytes()).hexdigest() != SHA256[f"{key}/{target.name}"]:
             target.unlink()
-            raise SystemExit(f"  Stopped: checksum mismatch for {name}; the file was removed")
-        print(f"  got  {target.name}  {target.stat().st_size / 1e6:.1f} MB", flush=True)
+            raise SystemExit(f"  Stopped: checksum mismatch for {target.name}; the file was removed. Run again.")
+    print(f"  {len(targets)} checksums match")
     print(f"  try: {item['try']}")
 
 
@@ -141,7 +170,7 @@ def main() -> int:
     try:
         for key in DATASETS if "all" in names else dict.fromkeys(names):
             download(key)
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         print(f"  Download failed: {exc}. Run the command again to continue.", file=sys.stderr)
         return 1
     return 0
