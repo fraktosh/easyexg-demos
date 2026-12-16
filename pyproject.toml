@@ -18,7 +18,7 @@ replay = ["wfdb>=4.1,<7", "pyedflib>=0.1.36"]
 bridge = ["pyserial>=3.5", "bleak>=0.21"]
 clicker = ["pynput>=1.7"]
 lamp = ["paho-mqtt>=2.0"]
-dev = ["pytest>=8", "playwright>=1.45", "easyexg-demos[replay,bridge,lamp]", "pillow"]
+dev = ["pytest>=8.2", "playwright>=1.45", "easyexg-demos[replay,bridge,lamp]", "pillow"]
 
 [project.scripts]
 exgsim = "exgsim.cli:main"

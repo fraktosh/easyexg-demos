@@ -88,6 +88,8 @@ of the sketch.
 - This is our own serial and BLE format. The official EasyEXG sketches and the EasyEXG Studio app use different ones.
 - µV values assume the nominal gain and supply voltage. USB 5 V can be off by several percent, and so will the values.
 - The Arduino's 10-bit ADC has steps of about 22 µV at 221x and 4.7 µV at 1048x. That is coarse for EEG. Use an ESP32.
+- The stream has no password. While the bridge runs, any web page open on the same computer can read it, and with
+  `--host 0.0.0.0` so can every device in the network. Stop the bridge when you are done.
 - Time stamps follow the arrival of the data, so they include the USB or Bluetooth delay.
 
 ## Test
