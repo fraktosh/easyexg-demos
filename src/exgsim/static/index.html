@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>exgsim live plot</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f5f5f3; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --line: #e4e4e1; --series: #257de0; --on: #191919; --on-ink: #ffffff; --bad: #c22f30;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #111111; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --line: #2d2d2d; --series: #338ced; --on: #efefef; --on-ink: #191919; --bad: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  main { display: grid; gap: 12px; padding: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+  h1 { font-size: 17px; margin: 0; }
+  .meta, .state { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .state { margin-left: auto; color: var(--ink); }
+  .plot { position: relative; margin-top: 8px; }
+  canvas { display: block; width: 100%; height: 220px; }
+  .many canvas { height: 130px; }
+  .tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+         border-radius: 4px; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .row > span { color: var(--ink-2); min-width: 58px; }
+  button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+           background: transparent; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--ink-2); }
+  button:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
+  button[aria-pressed="true"], button:active { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+  .error { color: var(--bad); }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  .scroll { max-height: 190px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  td, th { text-align: left; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--line); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+"use strict";
+// One panel per simulator. ?sims=8616,8617 shows several control ports side by side.
+const query = new URLSearchParams(location.search);
+const controlPorts = (query.get("sims") || location.port || "80").split(",").map(Number).filter(Boolean);
+const WINDOW = { ecg: 6, emg: 6, eog: 8, eeg: 5 };
+const MIN_SPAN = { ecg: 400, emg: 100, eog: 200, eeg: 80 };
+const NAMES = { ecg: "ECG", emg: "EMG", eog: "EOG", eeg: "EEG" };
+const LABELS = { look_left: "Look left", look_right: "Look right", blink: "Blink", startle: "Startle",
+  eyes_closed: "Close eyes", eyes_open: "Open eyes", pop: "Electrode pop", motion: "Motion burst", clench: "Short clench" };
+const SKIP = ["set_hr", "set_tone", "clench_start", "clench_stop"];
+
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+class Trace {
+  constructor(seconds, fs) {
+    this.size = Math.ceil((seconds + 1) * fs);
+    this.t = new Float64Array(this.size);
+    this.v = new Float32Array(this.size);
+    this.count = 0;
+  }
+  push(t, v) { const i = this.count++ % this.size; this.t[i] = t; this.v[i] = v; }
+  *since(t0) {
+    for (let k = Math.max(0, this.count - this.size); k < this.count; k++) {
+      const i = k % this.size;
+      if (this.t[i] >= t0) yield [this.t[i], this.v[i]];
+    }
+  }
+}
+
+function niceStep(span) {
+  const raw = span / 4, base = 10 ** Math.floor(Math.log10(raw));
+  return base * [1, 2, 5, 10].find(m => base * m >= raw);
+}
+
+class Panel {
+  constructor(port) {
+    this.base = `${location.protocol}//${location.hostname}:${port}`;
+    this.events = [];
+    this.lastId = 0;
+    this.title = el("h1", { textContent: "Connecting" });
+    this.meta = el("span", { className: "meta" });
+    this.state = el("span", { className: "state" });
+    this.body = el("div");
+    this.error = el("div", { className: "error", hidden: true });
+    this.node = el("section", {}, el("header", {}, this.title, this.meta, this.state), this.body, this.error);
+    this.run();
+  }
+
+  async api(path, body) {
+    const res = await fetch(this.base + path, body && { method: "POST", body: JSON.stringify(body) });
+    const value = await res.json();
+    if (!res.ok) throw new Error(value.error);
+    return value;
+  }
+
+  async send(path, body) {
+    try { await this.api(path, body); this.error.hidden = true; }
+    catch (e) { this.error.textContent = e.message; this.error.hidden = false; }
+  }
+
+  async run() {
+    for (;;) {
+      try { this.build(await this.api("/status")); break; }
+      catch { this.title.textContent = "Waiting for exgsim at " + this.base; await sleep(1000); }
+    }
+    requestAnimationFrame(() => this.frame());
+    for (;;) {
+      try {
+        const fresh = await this.api("/events?since=" + this.lastId);
+        for (const e of fresh) { this.events.push(e); this.lastId = e.id + 1; if (e.type !== "r_peak") this.addRow(e); }
+        this.showStatus(await this.api("/status"));
+        this.error.hidden = true;
+      } catch { this.error.textContent = "Simulator stopped"; this.error.hidden = false; }
+      await sleep(200);
+    }
+  }
+
+  build(s) {
+    this.mode = s.mode;
+    this.seconds = WINDOW[s.mode] || 6;
+    this.title.textContent = NAMES[s.mode] || "Recording";
+    this.meta.textContent = s.device === "replay"
+      ? `${s.source}, ${s.sample_rate} Hz`
+      : `simulated, ${s.sample_rate} Hz, gain ${s.gain}x, ${s.adc_bits}-bit ADC`;
+    this.body.className = s.players > 1 ? "many" : "";
+    this.plots = Array.from({ length: s.players }, (_, i) => this.makePlot(i, s));
+    this.body.append(...this.plots.map(p => p.node));
+    const perPort = s.ws_ports.length > 1;
+    s.ws_ports.forEach((port, i) => this.connect(port, perPort ? i : 0));
+
+    if (s.event_types.length) {
+      const row = el("div", { className: "row" }, el("span", { textContent: "Events" }));
+      if (s.players > 1) {
+        this.player = el("select", { ariaLabel: "Player" },
+          ...this.plots.map((_, i) => el("option", { value: i, textContent: "Player " + (i + 1) })));
+        row.append(this.player);
+      }
+      const who = () => ({ player: Number(this.player?.value || 0) });
+      for (const type of s.event_types.filter(t => !SKIP.includes(t)))
+        row.append(el("button", { textContent: LABELS[type] || type, onclick: () => this.send("/event", { type, ...who() }) }));
+      if (s.event_types.includes("clench_start")) {
+        const hold = el("button", { textContent: "Hold to clench" });
+        hold.onpointerdown = e => { hold.setPointerCapture(e.pointerId); this.send("/event", { type: "clench_start", ...who() }); };
+        hold.onpointerup = hold.onpointercancel = () => this.send("/event", { type: "clench_stop", ...who() });
+        row.append(hold);
+      }
+      if (s.event_types.includes("set_hr"))
+        for (const d of [-5, 5])
+          row.append(el("button", { textContent: `HR ${d > 0 ? "+" : "−"}5`, onclick: () =>
+            this.send("/event", { type: "set_hr", bpm: Math.min(180, Math.max(40, this.last[who().player].hr + d)), ...who() }) }));
+      const toggles = el("div", { className: "row" }, el("span", { textContent: "Artifacts" }));
+      this.toggles = Object.keys(s.artifacts).map(name => {
+        const b = el("button", { textContent: { adc: "ADC steps", clip: "Clipping" }[name] || name[0].toUpperCase() + name.slice(1) });
+        b.name = name;
+        b.onclick = () => this.send("/artifacts", { [name]: b.ariaPressed !== "true" });
+        toggles.append(b);
+        return b;
+      });
+      this.body.append(row, toggles);
+    }
+    this.rows = el("tbody");
+    this.body.append(el("details", {}, el("summary", { textContent: "Ground-truth events" }),
+      el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {},
+        ...["Time (s)", "Player", "Event", "Details"].map(h => el("th", { textContent: h })))), this.rows))));
+    this.showStatus(s);
+  }
+
+  makePlot(index, s) {
+    const canvas = el("canvas");
+    const tip = el("div", { className: "tip", hidden: true });
+    const plot = { index, canvas, tip, trace: new Trace(this.seconds, s.sample_rate), hover: null,
+      label: s.channel_names?.[index] || (s.players > 1 ? "Player " + (index + 1) : ""), node: el("div", { className: "plot" }, canvas, tip) };
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `Live ${NAMES[s.mode] || ""} trace in microvolts`);
+    canvas.onpointermove = e => { plot.hover = e.offsetX; };
+    canvas.onpointerleave = () => { plot.hover = null; };
+    return plot;
+  }
+
+  connect(port, offset) {
+    const ws = new WebSocket(`ws://${location.hostname}:${port}`);
+    ws.onmessage = m => {
+      const f = JSON.parse(m.data);
+      if (f.channels?.length) f.channels.forEach((v, i) => this.plots[offset + i]?.trace.push(f.t, v));
+    };
+    ws.onclose = () => setTimeout(() => this.connect(port, offset), 1000);
+  }
+
+  showStatus(s) {
+    this.last = s.state;
+    const words = st => [st.hr_now && `${Math.round(st.hr_now)} bpm`, st.eyes && `eyes ${st.eyes}`,
+      st.force !== undefined && `force ${st.force}%`, st.gaze && `gaze ${st.gaze}`].filter(Boolean).join(", ");
+    this.state.textContent = s.state.map(words).filter(Boolean).join("  |  ");
+    for (const b of this.toggles || []) b.ariaPressed = String(s.artifacts[b.name]);
+  }
+
+  addRow(e) {
+    const extra = Object.entries(e).filter(([k]) => !["id", "type", "t", "n", "player"].includes(k) && !/^[tn]_/.test(k));
+    this.rows.prepend(el("tr", {}, ...[e.t.toFixed(3), e.player + 1, e.type, extra.map(([k, v]) => `${k} ${v}`).join(", ")]
+      .map(v => el("td", { textContent: v }))));
+    while (this.rows.children.length > 200) this.rows.lastChild.remove();
+  }
+
+  frame() {
+    for (const p of this.plots) this.draw(p);
+    requestAnimationFrame(() => this.frame());
+  }
+
+  draw(p) {
+    const { canvas, trace } = p, ratio = devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !trace.count) return;
+    if (canvas.width !== Math.round(w * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
+    const c = canvas.getContext("2d");
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const left = 48, top = 30, bottom = h - 18, right = w - 4;
+    const now = trace.t[(trace.count - 1) % trace.size], t0 = now - this.seconds;
+    const X = t => left + (t - t0) / this.seconds * (right - left);
+
+    // Per-pixel min and max, so short peaks survive when samples outnumber pixels.
+    const cols = new Map();
+    let lo = Infinity, hi = -Infinity;
+    for (const [t, v] of trace.since(t0)) {
+      const x = Math.round(X(t)), col = cols.get(x);
+      if (!col) cols.set(x, [v, v, v, v]);
+      else { col[1] = Math.min(col[1], v); col[2] = Math.max(col[2], v); col[3] = v; }
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    const pad = Math.max((MIN_SPAN[this.mode] || 50) - (hi - lo), (hi - lo) * 0.12) / 2;
+    lo -= pad; hi += pad;
+    // Widen at once, narrow slowly, so the scale does not jitter.
+    p.lo = p.lo === undefined ? lo : lo < p.lo ? lo : p.lo + (lo - p.lo) * 0.03;
+    p.hi = p.hi === undefined ? hi : hi > p.hi ? hi : p.hi + (hi - p.hi) * 0.03;
+    const Y = v => bottom - (v - p.lo) / (p.hi - p.lo) * (bottom - top);
+
+    c.font = "11px system-ui, sans-serif";
+    c.lineWidth = 1;
+    c.strokeStyle = css("--line");
+    c.fillStyle = css("--ink-2");
+    c.textAlign = "right";
+    c.textBaseline = "middle";
+    const step = niceStep(p.hi - p.lo);
+    for (let v = Math.ceil(p.lo / step) * step; v <= p.hi; v += step) {
+      const y = Math.round(Y(v)) + 0.5;
+      c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke();
+      c.fillText(String(Math.round(v)).replace("-", "−"), left - 6, y);
+    }
+    c.textBaseline = "alphabetic";
+    c.textAlign = "left";
+    c.fillText("µV" + (p.label ? "  " + p.label : ""), 4, 11);
+    c.textAlign = "center";
+    for (let s = Math.ceil(t0); s <= now; s++) {
+      const age = Math.round(now - s);
+      if (age > 0 && X(s) > left + 10) c.fillText(`−${age} s`, X(now - age), h - 4);
+    }
+
+    // Ground truth: a hairline with a name; R peaks are small ticks above the trace.
+    c.textAlign = "left";
+    let edge = [-1e9, -1e9];
+    for (const e of this.events) {
+      if (e.player !== p.index || e.t < t0 || e.t > now) continue;
+      const x = Math.round(X(e.t)) + 0.5;
+      if (e.type === "r_peak") { c.fillRect(x - 1, top - 5, 2, 5); continue; }
+      c.strokeStyle = css("--ink-2");
+      c.beginPath(); c.moveTo(x, top - 4); c.lineTo(x, bottom); c.stroke();
+      const name = e.type === "saccade" ? (e.returning ? "back " : "look ") + e.direction : e.type.replace("_", " ");
+      const row = x > edge[0] ? 0 : x > edge[1] ? 1 : -1;
+      if (row >= 0) { c.fillText(name, x + 3, 11 + row * 12); edge[row] = x + c.measureText(name).width + 10; }
+    }
+    this.events = this.events.filter(e => e.t > t0 - 5);
+
+    c.strokeStyle = css("--series");
+    c.lineWidth = cols.size < trace.size / 4 ? 1.25 : 2;
+    c.lineJoin = "round";
+    c.beginPath();
+    let started = false;
+    for (const [x, [first, min, max, last]] of cols) {
+      started ? c.lineTo(x, Y(first)) : c.moveTo(x, Y(first));
+      started = true;
+      if (min !== max) { c.lineTo(x, Y(min)); c.lineTo(x, Y(max)); c.lineTo(x, Y(last)); }
+    }
+    c.stroke();
+
+    const at = p.hover !== null && cols.get(Math.round(p.hover));
+    p.tip.hidden = !at;
+    if (at) {
+      c.strokeStyle = css("--ink-2"); c.lineWidth = 1;
+      c.beginPath(); c.moveTo(p.hover, top); c.lineTo(p.hover, bottom); c.stroke();
+      p.tip.textContent = `${at[3].toFixed(1)} µV, ${(this.seconds - (p.hover - left) / (right - left) * this.seconds).toFixed(2)} s ago`;
+      p.tip.style.left = Math.min(p.hover + 8, w - 150) + "px";
+    }
+  }
+}
+
+const main = document.querySelector("main");
+for (const port of controlPorts) main.append(new Panel(port).node);
+</script>
+</body>
+</html>
