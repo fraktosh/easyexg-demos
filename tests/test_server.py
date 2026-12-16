@@ -192,3 +192,47 @@ def test_keys_drive_every_mode():
     assert seen == ["startle", "set_hr", "set_hr", "set_hr"] and c.sim.player_state()["hr"] == 65
     seen, c = types("eog", "s")
     assert seen == [] and "does not exist in eog mode" in c.message
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a Unix pseudo-terminal")
+def test_keyboard_in_a_real_terminal():
+    import pty
+    import threading
+
+    ws, http = free_ports(2)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv(sys.executable, [sys.executable, "-m", "exgsim.cli", "--mode", "emg", "--port", str(ws),
+                                  "--control-port", str(http)])
+    screen = bytearray()
+
+    def drain():
+        try:
+            while data := os.read(fd, 65536):
+                screen.extend(data)
+        except OSError:
+            pass
+
+    threading.Thread(target=drain, daemon=True).start()
+    try:
+        deadline = time.monotonic() + 15
+        while b"Q quit" not in screen:
+            assert time.monotonic() < deadline, screen.decode(errors="replace")
+            time.sleep(0.05)
+        os.write(fd, b" ")  # a tap
+        time.sleep(1.2)
+        for _ in range(45):  # a held key: the terminal repeats it
+            os.write(fd, b" ")
+            time.sleep(0.035)
+        time.sleep(0.8)
+        ends = [e for e in call(http, "/events")[1] if e["type"] == "clench_end"]
+        assert [e["kind"] for e in ends] == ["short", "sustained"]
+        os.write(fd, b"q")
+        for _ in range(100):
+            done, code = os.waitpid(pid, os.WNOHANG)
+            if done:
+                break
+            time.sleep(0.1)
+        assert done and code == 0
+    finally:
+        os.close(fd)

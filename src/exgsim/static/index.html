@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>exgsim live plot</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     color-scheme: light;
@@ -85,8 +86,8 @@ class Trace {
 }
 
 function niceStep(span) {
-  const raw = span / 4, base = 10 ** Math.floor(Math.log10(raw));
-  return base * [1, 2, 5, 10].find(m => base * m >= raw);
+  const raw = span / 5, base = 10 ** Math.floor(Math.log10(raw));
+  return base * [1, 2, 2.5, 5, 10].find(m => base * m >= raw);
 }
 
 class Panel {
