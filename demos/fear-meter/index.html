@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fear meter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  /* Transparent for OBS. Everything sits on its own dark plate, so it reads on any game. */
+  :root { --plate: #17131ae8; --bone: #f3ecdf; --dim: #b9aebb; --blood: #e5323b; }
+  html, body { background: transparent; color: var(--bone); overflow: hidden; }
+  body.preview.top #widget { top: 60px; } body.preview { background: #39424a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 720' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='1280' height='720' fill='%23222b33'/%3E%3Ccircle cx='960' cy='150' r='74' fill='%23d9dcc9'/%3E%3Cpath d='M0 470L210 330 380 440 560 300 820 460 1010 350 1280 480V720H0Z' fill='%23182027'/%3E%3Cpath d='M520 560V330l60-62 60 62v60h110v-90l46-50 46 50v260Z' fill='%230e1317'/%3E%3Cpath d='M566 350h28v44h-28zM784 330h24v40h-24zM680 450h28v40h-28z' fill='%23d8a43c'/%3E%3Cpath d='M0 600Q320 540 640 585T1280 570V720H0Z' fill='%230a0e11'/%3E%3C/svg%3E") center/cover; }
+  #widget { position: absolute; left: 28px; bottom: 28px; width: 470px; transform-origin: 0 100%; scale: var(--size, 1); display: grid; grid-template-columns: 122px 1fr; gap: 4px 18px; align-items: center;
+            background: var(--plate); border-radius: 20px; padding: 16px 22px 18px 16px; }
+  body.right #widget { left: auto; right: 28px; transform-origin: 100% 100%; } body.top #widget { bottom: auto; top: 28px; transform-origin: 0 0; } body.top.right #widget { transform-origin: 100% 0; }
+  #ghost { grid-row: 1 / 4; width: 122px; overflow: visible; }
+  .line { display: flex; align-items: baseline; gap: 8px; }
+  #hr { font-size: 60px; font-weight: 800; line-height: 1; } .unit { font-size: 18px; color: var(--dim); } #mood { margin-left: auto; font-size: 25px; font-weight: 700; }
+  #track { height: 18px; border-radius: 9px; background: #ffffff24; overflow: hidden; } #fill { height: 100%; width: 100%; border-radius: 9px; background: var(--blood); transform: translateX(-100%); transition: transform .5s; }
+  #stats { font-size: 16px; color: var(--dim); display: flex; justify-content: space-between; }
+  #alert { position: absolute; left: 0; right: 0; bottom: calc(100% + 12px); background: var(--blood); color: #fff; border-radius: 14px; padding: 10px 20px; font-weight: 800; font-size: 29px; line-height: 1.2; display: flex; justify-content: space-between; align-items: baseline;
+           opacity: 0; translate: 0 24px; transition: opacity .2s, translate .25s; }
+  body.top #alert { bottom: auto; top: calc(100% + 12px); } #alert span { font-size: 20px; font-weight: 600; }
+  .scared #alert { opacity: 1; translate: 0 0; } .scared #widget { animation: shake .09s linear 9; }
+  @keyframes shake { 0%, 100% { translate: 0 0; } 25% { translate: -5px 3px; } 75% { translate: 5px -3px; } }
+  #ghost .body { transform-origin: 60px 80px; } #ghost .body.beat { animation: beat .4s ease-out; } @keyframes beat { 25% { scale: 1.07; } }
+</style>
+</head>
+<body>
+<div id="widget">
+  <div id="alert" role="status"><b>Jump scare</b><span id="rise" class="num"></span></div>
+  <svg id="ghost" viewBox="0 0 120 126" aria-hidden="true"><g class="body">
+    <path d="M60 6C28 6 14 32 14 62v50q0 10 8 4l8-7 10 8q5 4 10 0l10-8 10 8q5 4 10 0l10-8 8 7q8 6 8-4V62C106 32 92 6 60 6Z" fill="#f3ecdf"/>
+    <g fill="#17131a"><ellipse id="eyeL" cx="43" cy="52"/><ellipse id="eyeR" cx="77" cy="52"/><ellipse id="mouth" cx="60"/></g>
+    <g id="pupils" fill="#f3ecdf"><circle cx="43" cy="52" r="3.4"/><circle cx="77" cy="52" r="3.4"/></g></g></svg>
+  <div class="line"><span id="hr" class="num">–</span><span class="unit">bpm</span><span id="mood">Waiting</span></div>
+  <div id="track"><div id="fill"></div></div>
+  <div id="stats"><span id="usual" class="num">No signal</span><span id="count" class="num"></span></div>
+</div>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MOODS = [[0.2, "Calm"], [0.45, "Uneasy"], [0.75, "Scared"], [Infinity, "Terrified"]];
+const FULL = Exg.option("full", 40, 10, 120);     // bpm above usual that fills the meter
+const ALERT = Exg.option("alert", 5, 1, 60);      // seconds
+document.documentElement.style.setProperty("--size", Exg.option("size", 1, 0.3, 4));
+for (const side of (Exg.query.get("corner") || "").split("-")) if (["right", "top"].includes(side)) document.body.classList.add(side);
+const preview = Exg.query.get("preview") === "1";
+document.body.classList.toggle("preview", preview);
+
+let heart, history = [], scares = 0, peak = 0, until = 0, shown = 0, level = 0, rise = 0;
+
+function face() { // the ghost's expression follows the meter smoothly
+  shown += (level - shown) * 0.08;
+  const r = 7 + 8 * shown;
+  for (const id of ["eyeL", "eyeR"]) { $(id).setAttribute("rx", r); $(id).setAttribute("ry", r * (1 + 0.25 * shown)); }
+  $("mouth").setAttribute("cy", 76 + 7 * shown);
+  $("mouth").setAttribute("rx", 10 - 2 * shown);
+  $("mouth").setAttribute("ry", 2 + 14 * shown);
+  $("pupils").style.opacity = shown > 0.25 ? 1 : 0;
+  requestAnimationFrame(face);
+}
+face();
+
+function beat(e) {
+  const ghost = document.querySelector("#ghost .body");
+  ghost.classList.remove("beat"); void ghost.getBoundingClientRect(); ghost.classList.add("beat");
+  if (e.hr === null) return;
+  history.push([e.t, e.hr]);
+  while (history[0][0] < e.t - 300) history.shift();
+  const sorted = history.map(h => h[1]).sort((a, b) => a - b), usual = sorted[sorted.length >> 1];
+  level = Math.min(1, Math.max(0, (e.hr - usual) / FULL));
+  peak = Math.max(peak, e.hr);
+  if (until) showRise(e.hr - usual);
+  $("hr").textContent = Math.round(e.hr);
+  $("mood").textContent = MOODS.find(m => level < m[0])[1];
+  $("fill").style.transform = `translateX(${100 * level - 100}%)`;
+  $("usual").textContent = `Usual ${Math.round(usual)}, peak ${Math.round(peak)}`;
+}
+
+function showRise(bpm) {
+  rise = Math.max(rise, bpm);
+  $("rise").textContent = `+${Math.round(rise)} bpm`;
+}
+
+function scare(e) {
+  $("count").textContent = `Scares: ${++scares}`;
+  rise = 0;
+  showRise(e.rise);
+  until = e.t + ALERT;
+  document.body.classList.add("scared");
+}
+
+Exg.start({
+  mode: "ecg", chrome: preview, // no footer inside OBS
+  sim: [{ label: "Jump scare", event: { type: "startle", bpm: 35 } }, { label: "Small scare", event: { type: "startle", bpm: 20 } }],
+  onReady([p]) { heart = new ExgDetect.HeartDetector(p.fs, { mains: p.mains }); $("mood").textContent = ""; $("usual").textContent = "Finding the heartbeat"; },
+  onLost() { heart = null; history = []; level = 0; $("hr").textContent = "–"; $("mood").textContent = "Waiting"; $("usual").textContent = "No signal";
+    $("fill").style.transform = "translateX(-100%)"; document.body.classList.remove("scared"); },
+  onSample(i, uV, t) {
+    if (i > 0 || !heart) return;
+    for (const e of heart.push(uV, t)) e.type === "beat" ? beat(e) : scare(e);
+    if (until && t > until) { until = 0; document.body.classList.remove("scared"); }
+  },
+});
+</script>
+</body>
+</html>
