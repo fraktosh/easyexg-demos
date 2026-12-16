@@ -8,6 +8,10 @@
 Blink twice, quickly, and the webcam takes your photo. A countdown gives you time to open your eyes and smile. The
 photos stay in the browser tab until you save or close it. Nothing is uploaded.
 
+![Blink shutter, recorded with a simulated signal](../../media/blink-shutter.gif)
+
+[Video, 21 seconds](../../media/blink-shutter.mp4), recorded with a simulated signal.
+
 **Signal:** EOG (the electrical field of the eyes), one channel.
 
 ## Run it with the simulator

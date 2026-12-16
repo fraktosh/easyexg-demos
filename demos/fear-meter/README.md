@@ -11,6 +11,10 @@ frightened as the heart speeds up. A sudden jump counts as a **jump scare**.
 It is entertainment. A heart rate also rises from laughing, shouting or standing up. The moods on the meter are names
 for "this many bpm above your usual rate", not a measurement of fear.
 
+![Fear meter, recorded with a simulated signal](../../media/fear-meter.gif)
+
+[Video, 26 seconds](../../media/fear-meter.mp4), recorded with a simulated signal.
+
 **Signal:** ECG (the electrical signal of the heart), one channel.
 
 > [!WARNING]

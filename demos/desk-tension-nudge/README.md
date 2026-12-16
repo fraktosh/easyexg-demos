@@ -10,6 +10,10 @@ shoulder. If it stays tense for a set time, you get a sound and a notification: 
 
 It is a reminder, not a treatment. It makes no promise about posture, pain or health.
 
+![Desk tension nudge, recorded with a simulated signal](../../media/desk-tension-nudge.gif)
+
+[Video, 23 seconds](../../media/desk-tension-nudge.mp4), recorded with a simulated signal.
+
 **Signal:** EMG (the electrical signal of a muscle), one channel on the upper trapezius.
 
 > [!WARNING]

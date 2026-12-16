@@ -8,6 +8,10 @@
 Two players stare at each other. The first one to blink loses. The page sounds a buzzer, shows the winner, and keeps
 the score and the time of each round.
 
+![Staring contest, recorded with a simulated signal](../../media/staring-contest.gif)
+
+[Video, 27 seconds](../../media/staring-contest.mp4), recorded with a simulated signal.
+
 **Signal:** EOG (the electrical field of the eyes), one channel per player. With one channel, it is a solo game
 against your own record.
 
