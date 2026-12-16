@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "easyexg-demos"
+version = "0.1.0"
+description = "Biosignal simulator, detectors and demos for the PiEEG EasyEXG board"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Soham Saha" }]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "websockets>=13"]
+
+[project.optional-dependencies]
+replay = ["wfdb>=4.1", "pyedflib>=0.1.36"]
+dev = ["pytest>=8", "playwright>=1.45", "easyexg-demos[replay]"]
+
+[project.scripts]
+exgsim = "exgsim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+exgsim = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "demos"]

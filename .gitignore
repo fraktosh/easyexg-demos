@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+node_modules/
+.DS_Store
+._*
+# Public datasets are downloaded, never committed
+data/
+*.edf
+*.dat
+*.hea
+*.atr
+exgsim-events*.jsonl
