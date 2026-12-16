@@ -15,7 +15,8 @@ dependencies = ["numpy>=1.26", "scipy>=1.11", "websockets>=13"]
 
 [project.optional-dependencies]
 replay = ["wfdb>=4.1,<7", "pyedflib>=0.1.36"]
-dev = ["pytest>=8", "playwright>=1.45", "easyexg-demos[replay]"]
+bridge = ["pyserial>=3.5", "bleak>=0.21"]
+dev = ["pytest>=8", "playwright>=1.45", "easyexg-demos[replay,bridge]"]
 
 [project.scripts]
 exgsim = "exgsim.cli:main"
