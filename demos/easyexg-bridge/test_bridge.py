@@ -24,6 +24,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 import bridge  # noqa: E402
 import fake_board  # noqa: E402
+from harness import run_async  # noqa: E402
 
 
 def test_round_trip_keeps_the_signal():
@@ -143,7 +144,7 @@ def test_simulator_to_serial_to_websocket():
                 frames = [json.loads(await asyncio.wait_for(ws.recv(), 5)) for _ in range(6 * 250)]
                 return welcome, frames, time.time()
 
-        welcome, frames, now = asyncio.run(listen())
+        welcome, frames, now = run_async(listen())
         assert welcome["sample_rate"] == 250 and welcome["channels"] == 1
         assert welcome["mock"] is False and welcome["device"] == "easyexg" and welcome["adc_bits"] == 10
         n = [f["n"] for f in frames]
