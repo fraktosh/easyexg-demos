@@ -79,15 +79,15 @@ class Sim:
 
 
 @contextmanager
-def chrome():
+def chrome(*flags: str):
     """An installed Chrome with an empty profile, or Playwright's Chromium."""
     from playwright.sync_api import Error, sync_playwright
 
     with sync_playwright() as p:
         try:
-            browser = p.chromium.launch(channel="chrome", args=CHROME_FLAGS)
+            browser = p.chromium.launch(channel="chrome", args=[*CHROME_FLAGS, *flags])
         except Error:
-            browser = p.chromium.launch(args=CHROME_FLAGS)
+            browser = p.chromium.launch(args=[*CHROME_FLAGS, *flags])
         try:
             yield browser
         finally:

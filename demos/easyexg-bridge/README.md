@@ -32,6 +32,9 @@ curl -X POST localhost:8616/event -d '{"type": "blink"}'
 
 On Windows, install [com0com](https://com0com.sourceforge.net/) and give one end of the pair to `fake_board.py --out`.
 
+Open `index.html` to see the signal. This page works with every source and mode. Use it first with a new board: it
+shows the sample rate, lost samples, mains hum, and whether the input is at its limit.
+
 ## With a real board
 
 1. **Wire** the J3 header: `GND` to `GND`, `OUT` to `A0`, `VCC` to 5 V on an Arduino UNO or Nano, or to **3V3** on an
@@ -40,7 +43,7 @@ On Windows, install [com0com](https://com0com.sourceforge.net/) and give one end
 3. **Flash** `firmware/easyexg_stream/easyexg_stream.ino` with the Arduino IDE. Set `FS` at the top: 250 for EOG and
    EEG, 500 for ECG, 1000 for EMG. On an ESP32 without Bluetooth, such as the S2, set `USE_BLE` to 0.
 4. **Unplug the laptop from its charger**, then place the electrodes. Each demo's README shows where.
-5. **Start the bridge**, then open a demo:
+5. **Start the bridge**, then open `index.html` to check the signal. After that, open a demo.
 
 ```
 python demos/easyexg-bridge/bridge.py --serial auto --mode ecg

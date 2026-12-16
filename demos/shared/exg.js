@@ -1,6 +1,8 @@
 // Connects a demo page to exgsim, the EasyEXG bridge, or any server with the PiEEG-server protocol.
 //
-//   Exg.start({ mode: "eog", players: 2, sim: [...], onReady(players), onSample(player, uV, t) })
+//   Exg.start({ mode: "eog", players: 2, sim: [...], onReady(players), onSample(player, uV, t, n) })
+//
+// Without a mode, every signal is accepted. sim may be a function that gets the mode of the source.
 //
 // Page options in the address bar:
 //   ?ws=ws://localhost:1616     signal source; a comma list joins several boards, one per player
@@ -30,7 +32,7 @@ const Exg = (() => {
     const bar = el("div", { className: "exg-sim", hidden: true });
     if (config.chrome !== false) document.body.append(el("footer", { className: "exg-foot" }, bar, status,
       el("span", { className: "exg-safety", textContent: "Not a medical device. With electrodes on a person, run everything on battery." })));
-    const command = `exgsim --mode ${config.mode}${config.players > 1 ? ` --players ${config.players}` : ""}`;
+    const command = `exgsim${config.mode ? ` --mode ${config.mode}` : ""}${config.players > 1 ? ` --players ${config.players}` : ""}`;
     const sources = urls.map(url => ({ url, welcome: null }));
     let ready = false, control = null;
 
@@ -49,10 +51,11 @@ const Exg = (() => {
 
     function showButtons(welcome, url, count) {
       control = welcome.control_port ? `http://${new URL(url).hostname}:${welcome.control_port}` : null;
-      bar.hidden = !(control && welcome.mode === config.mode && config.sim?.length) || query.get("simbar") === "0";
+      const items = typeof config.sim === "function" ? config.sim(welcome.mode) : config.sim || [];
+      bar.hidden = !(control && items.length && welcome.mode === (config.mode || welcome.mode)) || query.get("simbar") === "0";
       if (bar.childElementCount) return;
       bar.append(el("span", { textContent: "Simulate" }));
-      for (const item of config.sim || []) {
+      for (const item of items) {
         if (([].concat(item.event || item.hold)[0].player || 0) >= count) continue; // no such player
         const button = el("button", { type: "button", textContent: item.label });
         if (item.hold) {
@@ -73,7 +76,7 @@ const Exg = (() => {
       const first = sources[0].welcome;
       const what = first.device === "replay" ? `Replay of ${first.source}` : first.mock ? "Simulated signal" : "Live signal";
       showButtons(first, sources[0].url, players.length);
-      if (first.mode && first.mode !== config.mode)
+      if (first.mode && config.mode && first.mode !== config.mode)
         return say(`This demo needs ${NAMES[config.mode]}, but the source sends ${NAMES[first.mode]}. Start: ${command}`, true);
       if (players.length < (config.needs || 1))
         return say(`This demo needs ${config.needs} players, the source has ${players.length}. Start: ${command}`, true);
@@ -91,7 +94,7 @@ const Exg = (() => {
           source.welcome = frame;
           if (sources.every(s => s.welcome)) begin();
         } else if (ready && Array.isArray(frame.channels))
-          frame.channels.forEach((uV, i) => config.onSample(source.offset + i, uV, frame.t));
+          frame.channels.forEach((uV, i) => config.onSample(source.offset + i, uV, frame.t, frame.n));
       };
       ws.onclose = () => {
         source.welcome = null;
