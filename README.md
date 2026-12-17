@@ -55,7 +55,8 @@ Every demo needs one kind of signal. Stop the simulator and start it again in th
 
 The demos read a WebSocket in the [PiEEG-server](https://github.com/pieeg-club/PiEEG-server) format and do not care who
 sends it. Flash the [bridge firmware](demos/easyexg-bridge), start `bridge.py` instead of `exgsim`, and reload the page.
-For another address, add `?ws=ws://host:port`. For several players, list one address per board, separated by commas.
+For another address, add `?ws=ws://host:port`. For several players, list one address per board, separated by commas, and
+connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-players).
 
 ## What is in the repository
 

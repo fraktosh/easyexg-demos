@@ -54,12 +54,25 @@ python demos/easyexg-bridge/bridge.py --serial auto --mode ecg
 python demos/easyexg-bridge/bridge.py --ble --mode ecg
 ```
 
-**Two or more players** need one EasyEXG, one microcontroller and one bridge per person. Never connect two people to
-the same board. Give each bridge its own port, then list the ports in the demo's address:
+### Two or more players
+
+> [!WARNING]
+> **Use Bluetooth, not USB.** Two boards on the USB ports of one computer share its ground, so the players are
+> electrically connected to each other, even if the laptop runs on battery. Never connect two people to the same board.
+
+Each person needs their own EasyEXG, their own ESP32 with Bluetooth, their own battery and their own bridge.
+
+1. **Name each ESP32.** In `startBle()` in the sketch, change `BLEDevice::init("EasyEXG")` to `"EasyEXG1"` before you
+   flash the first one, to `"EasyEXG2"` before the second, and so on. With equal names, a bridge can pick the wrong
+   board.
+2. **Unplug every USB cable** from the computer and power each ESP32 from its own battery. Do not share a power bank:
+   that also connects the players.
+3. **Place the electrodes.** No wire may now lead from a player to the computer or to another player.
+4. **Start one bridge per person**, each with its own port, then list the ports in the demo's address:
 
 ```
-python demos/easyexg-bridge/bridge.py --serial /dev/ttyUSB0 --mode eog --port 1616
-python demos/easyexg-bridge/bridge.py --serial /dev/ttyUSB1 --mode eog --port 1617
+python demos/easyexg-bridge/bridge.py --ble EasyEXG1 --mode eog --port 1616
+python demos/easyexg-bridge/bridge.py --ble EasyEXG2 --mode eog --port 1617
 demos/staring-contest/index.html?ws=ws://localhost:1616,ws://localhost:1617
 ```
 

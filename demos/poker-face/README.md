@@ -27,12 +27,20 @@ Open `index.html`. Wait about 10 seconds for a stable heart rate, then use **Pla
 
 ## Run it with EasyEXG
 
-Use **one board, one microcontroller and one bridge per player**. Never connect two people to the same board. Close
-jumper JP1 (1048x).
+Each player needs **their own board, their own ESP32, their own battery and their own bridge**. Close jumper
+JP1 (1048x).
+
+> [!WARNING]
+> **Use Bluetooth for two or more players, not USB.** Two boards on the USB ports of one computer share its ground,
+> so the players are electrically connected to each other. Never connect two people to the same board.
+
+Give each ESP32 its own Bluetooth name and set `FS` to 500, as the [bridge README](../easyexg-bridge#two-or-more-players)
+explains. Unplug the USB cables and switch to batteries **before** you place the electrodes. Then start one bridge per
+player:
 
 ```
-python demos/easyexg-bridge/bridge.py --serial /dev/ttyUSB0 --mode ecg --port 1616
-python demos/easyexg-bridge/bridge.py --serial /dev/ttyUSB1 --mode ecg --port 1617
+python demos/easyexg-bridge/bridge.py --ble EasyEXG1 --mode ecg --port 1616
+python demos/easyexg-bridge/bridge.py --ble EasyEXG2 --mode ecg --port 1617
 ```
 
 Open `index.html?ws=ws://localhost:1616,ws://localhost:1617` (up to four addresses). See the
@@ -53,7 +61,7 @@ more than 15 bpm within 10 seconds. "Usual for this hand" is the median of the l
 
 ## Known limitations
 
-- Not tested with real players or a real board.
+- Not tested with real players or a real board. Bluetooth has not been tested over the air.
 - The alert comes about 3 seconds after the heart speeds up in simulation, because the rate is averaged.
 - Moving the arms disturbs the signal. Reaching for chips can cause missed or extra beats, and false alerts.
 - On real recordings with noise or irregular beats, the detector reported false spikes. See [METRICS.md](../../METRICS.md).
