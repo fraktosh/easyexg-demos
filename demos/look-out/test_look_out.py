@@ -153,3 +153,7 @@ def test_nothing_overflows(play, width, height):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
     tag = page.locator("#tag").bounding_box()
     assert tag["y"] + tag["height"] < page.locator("main").bounding_box()["height"]
+    page.evaluate("""() => { begin(false); world.distance = 2468; drawHud(); }""")
+    lives, score, meter = (page.locator(f"#hud > :nth-child({i})").bounding_box() for i in (1, 2, 3))
+    assert 0 <= lives["x"] and lives["x"] + lives["width"] < score["x"]
+    assert score["x"] + score["width"] < meter["x"] and meter["x"] + meter["width"] <= width
