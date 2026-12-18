@@ -189,7 +189,7 @@ function tell(e) {
 }
 
 // The lessons leave these out, so each one gets a word the first two times.
-const HINTS = { turn: "Look where the arrows point", lens: "Blink to bounce" }, hinted = {};
+const HINTS = { turn: lane => lane < 0 ? "Look left!" : "Look right!", lens: () => "Blink to bounce" }, hinted = {};
 try { Object.assign(hinted, JSON.parse(localStorage.getItem("look-out-hinted"))); } catch {}
 let hint = 0;
 function drawHint() {
@@ -199,7 +199,7 @@ function drawHint() {
   const n = hinted[item.kind] = (hinted[item.kind] || 0) + 1;
   if (n > 2) return;
   localStorage.setItem("look-out-hinted", JSON.stringify(hinted));
-  say(HINTS[item.kind], 1.6);
+  say(HINTS[item.kind](item.lane), 1.6);
 }
 
 const LIFE = { open: '<svg viewBox="0 0 5 5" aria-hidden="true"><circle cx="2.5" cy="2.5" r="2.1" fill="#fffdf8" stroke="none"/><circle cx="2.5" cy="2.5" r="1.25" fill="#17a39a" stroke="none"/><circle cx="2.5" cy="2.5" r=".65" fill="#1c1433" stroke="none"/></svg>', shut: '<svg viewBox="0 0 5 5" aria-hidden="true"><path d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/></svg>' };

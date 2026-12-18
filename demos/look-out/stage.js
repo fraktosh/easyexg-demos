@@ -35,7 +35,7 @@ const LookOutStage = (() => {
     const portrait = smooth(clamp((1.45 - aspect) / .85));
     const face = smooth(clamp(turn / 2.5));
     const lane = mix(.125, .116, portrait);
-    const scale = mix(min(.132, aspect * lane), min(.214 + .025 * sit, .335 * aspect), face);
+    const scale = mix(min(.132, aspect * lane), min(.214 + .025 * sit, .3 * aspect), face);
     const pitch = mix(.45, .125 + .04 * sit, face);
     const c = cos(pitch), s = sin(pitch);
     const bend = s / (2 * c * crest + crest * crest / D);
@@ -757,8 +757,8 @@ void main() {
           if (i < count - 1) this.part(m.box, C.red, foot, .35, gap / 2, .12, .15, gap, 2.6);
         }
         this.part(m.panel, C.paper, 0, 1.562, 0, 2, 2.076, .25, 3.8);
-        // Only the first board of a long row has letters. The others would show stripes.
-        for (let row = 1; row <= (i ? 0 : 4); row++) {
+        // In a long row only the first board has letters, and those beside the runner. The others would show stripes.
+        for (let row = 1; row <= (i && at > 4.5 ? 0 : 4); row++) {
           const size = row === 1 ? .61 : row === 2 ? .367 : row === 3 ? .241 : .17;
           const y = row === 1 ? 2.138 : row === 2 ? 1.534 : row === 3 ? 1.12 : .809;
           for (let j = 0; j < row; j++) {
