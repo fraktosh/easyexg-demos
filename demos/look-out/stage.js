@@ -552,13 +552,14 @@ void main() {
         this.breakAt = this.lastDistance || 0;
       }
       if (e.type === "turn") {
-        this.bend = { side: e.lane, at: this.previous.distance, age: this.reduced ? 1 : 0 };
+        this.bend = { side: e.lane, at: e.z, age: this.reduced ? 1 : 0 };
         this.heading += e.lane;
       }
       if (this.reduced) return;
       switch (e.type) {
         case "near": this.whip = 0; break;
         case "heal": this.burst = this.save = 0; break;
+        case "fly": this.save = this.punch = this.jump = this.whip = 0; break;
         case "stare": if (e.state === "held") this.burst = 0; break;
         case "stage": this.wave = 0; break;
         case "land": this.land = 0; break;
@@ -827,6 +828,17 @@ void main() {
       this.pop();
     }
 
+    /** A contact lens, as big as a trampoline. */
+    lens(x, z) {
+      const m = this.m, pulse = this.reduced ? 0 : .05 * sin(this.motion * 9);
+      this.shadow(x, z, 2.3, 2.1);
+      this.push(x, .34, z, 0, 0, 0, 1 + pulse, 1, 1 + pulse);
+      this.part(m.ball, C.drops, 0, -.1, 0, 1.7, .3, 1.7, 3);
+      this.part(m.hoop, C.paper, 0, .08, 0, 2.1, 2.1, 2.6, 3.4, 0, 0, PI / 2);
+      this.part(m.ball, C.glint, -.45, .06, -.3, .4, .05, .22, 0, 0, .6);
+      this.pop();
+    }
+
     eyeSign(open, side) {
       const m = this.m;
       this.push(0, 0, 0, 0, 0, 0, 1, open, 1);
@@ -877,14 +889,14 @@ void main() {
           if (item.z < low) continue;
           if (item.taken || z < -1 || (item.kind !== "carrot" && item.kind !== "gold")) continue;
           if (this.visible.has(item) !== (pass === 0)) continue;
-          const spot = screen(p, item.x - p.x, item.y, z, this.trail[count]);
+          const [a, , c, d, , up, , h, e, , f, g] = this.stack[this.level];
+          const spot = screen(p, a * item.x + c * z + d - p.x, up * item.y + h, e * item.x + f * z + g, this.trail[count]);
           const size = mix(.74, .49, clamp(z / 27));
           spot.radius = .45 * size * p.fy / (1 + z * .024) + 1.45 / this.height;
-          spot.lane = item.lane;
           let fits = true;
           for (let i = 0; i < count; i++) {
             const other = this.trail[i];
-            if (other.lane === spot.lane && abs(other.y - spot.y) < spot.radius + other.radius) {
+            if (Math.hypot((other.x - spot.x) * this.width / this.height, other.y - spot.y) < spot.radius + other.radius) {
               fits = false;
               break;
             }
@@ -904,21 +916,21 @@ void main() {
 
     /** Draws the road piece by piece. Each corner turns everything behind it by a quarter. */
     course(world) {
-      const r = world.runner, now = world.distance, bend = this.bend;
-      const corners = this.turn > .92 ? [] : world.items.filter(i => i.kind === "turn" && !i.passed && i.z < now + 62);
-      const passed = bend && now - bend.at < 24 && this.turn <= .92;
+      const now = world.distance, bend = this.bend, back = this.turn > .92;
+      const corners = world.items.filter(i => i.kind === "turn" && !i.passed && i.z < now + 62);
+      const passed = bend && now - bend.at < 24;
       this.gold.clear();
       this.level = 0;
       if (passed) {
         // Seen from the runner the world swings round, and the old road ends up at the side.
-        const swing = PI / 2 * (1 - smooth(clamp(bend.age / .42)));
-        this.push(r.x * (1 - cos(swing)), 0, bend.side * sin(swing) * r.x, 0, bend.side * swing);
-        this.push(0, 0, bend.at - now - INNER, 0, -bend.side * PI / 2);
+        const swing = PI / 2 * (1 - smooth(clamp(bend.age / .42))), z = bend.at - now;
+        this.push(bend.side * (INNER - z) * (1 - cos(swing)), 0, (INNER + z) * sin(swing), 0, bend.side * swing);
+        this.push(0, 0, z - INNER, 0, -bend.side * PI / 2);
         this.junction(bend.side);
         this.surface(-40, -EDGE);
         this.pop();
       }
-      let from = passed ? bend.at - now - INNER + EDGE : this.turn > .92 ? -62 : -20, low = passed ? bend.at : -Infinity;
+      let from = passed ? bend.at - now - INNER + EDGE : back ? -62 : -20, low = passed ? bend.at : -Infinity;
       for (const corner of corners) {
         const z = corner.z - now, side = corner.lane;
         this.piece(world, from, z + INNER - EDGE, low, corner.z);
@@ -951,6 +963,15 @@ void main() {
       this.push(0, 0, 3.612, 0, PI / 2);
       this.part(m.strip, this.palette.seam, 0, .004, 0, .143, 1, kerb, 0, 0, 0, 0, 2);
       this.pop();
+      this.part(m.strip, this.palette.bush, -side * 3.706, .005, 0, .054, 1, kerb, 0, 0, 0, 0, 2);
+      this.push(0, 0, 3.706, 0, PI / 2);
+      this.part(m.strip, this.palette.bush, 0, .005, 0, .054, 1, kerb, 0, 0, 0, 0, 2);
+      this.pop();
+      this.part(m.mound, this.palette.hill, side * 4.5, -.5, EDGE + 9, 11, 4.4, 6, 4.2);
+      this.part(m.mound, this.palette.hill, -side * 6, -.5, EDGE + 12, 9, 6, 6, 4.2);
+      for (let i = -1; i <= 1; i += 2) this.part(m.mound, this.palette.bush, 4.3 * i, .1, EDGE + 3, 2.6, 1.7, 1.6, 3.7);
+      // At the end of a run the camera stands behind the sign.
+      if (this.turn > .92) return;
       this.push(0, 0, EDGE + 1.1);
       this.shadow(0, 0, 7.4, 1.1);
       for (let i = -1; i <= 1; i += 2) this.part(m.tube, C.ink, 2.6 * i, .5, .1, .24, 1, .24);
@@ -989,6 +1010,7 @@ void main() {
           case "mascara": this.mascara(x, y, z + item.length / 2); break;
           case "decoy": this.sign(x, z, item.lane, v); break;
           case "gate": this.gate(z, v); break;
+          case "lens": this.lens(x, z); break;
           case "gold": this.gold.add(item.id); break;
           case "drops": this.bottle(x, y + .089 * sin(t), z, t); break;
           case "shades":
@@ -1102,7 +1124,7 @@ void main() {
         const index = start + i * sign, z = index * 4.6 - distance;
         for (let side = -1; side <= 1; side += 2) {
           const at = z + (side < 0 ? 1.24 * hash(index) : 2.34 + hash(index + 6));
-          if (at > from + 1 && at < to - 1) this.verge(side, index, at, at > from + 5 && at < to - 5);
+          if (at > from + 2 && at < to - 2) this.verge(side, index, at, at > from + 8 && at < to - 8);
         }
       }
     }
@@ -1218,6 +1240,9 @@ void main() {
       if (this.bend) this.bend.age += dt;
       if (this.previous !== world) {
         this.bend = null;
+        this.crumbs.fill(0);
+        this.fadingGold.clear();
+        this.crash = this.land = this.jump = this.save = this.burst = this.wave = 10;
         this.nextPeek = 9;
         this.peek = -1;
         this.shoulder = 1;

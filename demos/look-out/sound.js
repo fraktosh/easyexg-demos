@@ -267,6 +267,11 @@ const LookOutSound = (() => {
           this._noise(t, 480, 3900, .42, .2, .12, .8 * e.lane);
           this._tone(t, 180, .34, .07, 460, "triangle");
           break;
+        case "fly":
+          this._tone(t, 150, .5, .17, 940, "triangle");
+          this._tone(t + .06, 300, .62, .07, 1880);
+          this._noise(t + .05, 700, 5200, .7, .1, .2);
+          break;
         case "heal":
           [1, 3, 5, 8, 10].forEach((n, i) => this._pluck(t + i * .075, note(n), .12));
           break;

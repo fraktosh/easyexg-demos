@@ -165,7 +165,7 @@ function keepBest() {
 function finish() {
   const metres = Math.floor(world.distance), first = best === 0, record = keepBest(), [kind, n] = Object.entries(crashes).sort((a, b) => b[1] - a[1])[0] || [];
   enter("over"); scene = "over"; say("");
-  const why = !kind ? "" : n === 1 ? `You ran into ${NAMES[kind][0]}.` : `${NAMES[kind][1]} got you ${n === 2 ? "twice" : "three times"}.`;
+  const why = !kind ? "" : n === 1 ? `You ran into ${NAMES[kind][0]}.` : `${NAMES[kind][1]} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
   chart(String(metres), "", record && !first ? "metres. Your best run yet!" : "metres", `${why} ${world.carrots} ${world.carrots === 1 ? "carrot" : "carrots"} eaten.`.trim(), record ? "" : `Your best run is ${best} metres.`, "Blink twice to run again");
   optician.face(record ? "SmileTeeth" : "Concerned");
 }
@@ -178,6 +178,7 @@ function tell(e) {
   if (e.type === "crash" && item) { const n = (crashes[item.kind] || 0) + 1; delete crashes[item.kind]; crashes = { [item.kind]: n, ...crashes }; }  // the last one first
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
+  if (e.type === "fly") say("Boing!", .8);
   if (e.type === "heal") say(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
   if (e.type === "pick" && e.kind === "drops") say("Carrot magnet!", 1);
   if (e.type === "saved" && mode === "run") say("Phew!", .7);
@@ -213,8 +214,8 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000);
   last = now; since += dt;
   if (!stage || !world) return;
-  if (mode !== "over" && mode !== "wait") world.tick(dt);
-  if (mode === "start" && world.distance > 400) world = fresh(true);
+  if (mode === "run" || mode === "learn") world.tick(dt);
+  if (mode === "start") { world.time += dt; world.distance += world.speed * dt; }  // the title only needs a moving road
   if (mode === "start" && !checked && eyes) checkLook();
   for (const e of world.takeEvents()) if (mode === "run" || mode === "learn") tell(e);
   if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);

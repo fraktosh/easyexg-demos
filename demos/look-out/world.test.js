@@ -46,7 +46,7 @@ test("same seed and input times, from single steps to uneven batches", () => {
 });
 
 test("turn eases in and out, jump peaks at 1.9, second blink drops into a slide", () => {
-  const w = new World(), r = w.runner;
+  const w = new World({ lessons: true }), r = w.runner;  // nothing but carrots on this road
   w.steer(1);
   w.tick(.05);
   assert.ok(r.x > 0 && r.x < .6);
@@ -68,7 +68,7 @@ test("turn eases in and out, jump peaks at 1.9, second blink drops into a slide"
   assert.ok(r.duck > 0);
   w.tick(.1);
   assert.equal(r.duck, 0);
-  assert.deepEqual(w.takeEvents().map(e => e.type).filter(type => type !== "carrot"), ["steer", "jump", "land", "jump", "duck", "land"]);
+  assert.deepEqual(w.takeEvents().map(e => e.type).filter(type => type !== "carrot" && type !== "lesson"), ["steer", "jump", "land", "jump", "duck", "land"]);
 });
 
 function lookDelay(from, to) {
@@ -202,10 +202,10 @@ test("carrots mend an eye, and each one takes more", () => {
   const w = new World();
   until(w, () => w.lives === 2);
   assert.equal(w.meter, w.carrots);
-  until(w, () => w.lives === 3, true, 60);
+  until(w, () => w.lives === 3, true, 90);
   const heal = w.takeEvents().filter(e => e.type === "heal");
   assert.deepEqual(heal, [{ type: "heal", what: "life", lives: 3 }]);
-  assert.ok(w.carrots >= 120 && w.meter < 15 && w.full === 240);
+  assert.ok(w.carrots >= 150 && w.meter < 15 && w.full === 300);
 });
 
 test("the drops pull in the carrots of all lanes", () => {
@@ -215,6 +215,35 @@ test("the drops pull in the carrots of all lanes", () => {
   assert.ok(ahead.some(i => i.lane < 0) && ahead.some(i => i.lane > 0));
   until(w, () => ahead.every(i => i.z < w.distance - 1), true);
   assert.ok(ahead.filter(i => i.taken).length >= .9 * ahead.length);
+});
+
+test("a blink near the contact lens ends in a long flight with all the gold, no blink does nothing", () => {
+  for (const early of [.55, .3, .04, null]) {
+    const w = new World({ seed: 5 }), r = w.runner;
+    const lens = () => w.items.find(i => i.kind === "lens" && i.z > w.distance);
+    until(w, () => !w.drops && lens() && lens().z - w.distance < .57 * w.speed, true, 90);
+    const { z } = lens(), gold = w.items.filter(i => i.kind === "gold" && i.z > z && i.z < z + 1.8 * w.speed);
+    assert.equal(gold.length, 9);
+    w.takeEvents();
+    if (early !== null) {
+      until(w, () => z - w.distance <= early * w.speed);
+      w.blink(.2);
+      w.tick(.1);
+      w.blink(.2);  // a stray blink on the way changes nothing
+    }
+    let top = 0, start = 0;
+    until(w, () => {
+      if (r.y > top) top = r.y;
+      if (!start && r.y > 2) start = w.distance;
+      return w.distance > z + 1.6 * w.speed;
+    });
+    const types = w.takeEvents().map(e => e.type);
+    assert.equal(types.filter(type => type === "fly").length, early === null ? 0 : 1);
+    assert.ok(early === null ? top === 0 : Math.abs(top - 4.2) < .05 && start > z);
+    const taken = gold.filter(i => i.taken).length;
+    assert.ok(early === null ? taken <= 2 : taken === 9);  // the first and the last hang low
+    assert.equal(w.lives, 3);
+  }
 });
 
 test("corners: a look turns, a late look saves, no look crashes and the runner turns alone", () => {
@@ -594,7 +623,7 @@ test("200 seeds with missed movements, early returns and natural blinks", () => 
     }
     const worst = Math.max(...counts.values());
     console.log(level.name, { median: median.toFixed(1), charts, onions, wands, corners, worst });
-    const [low, high] = { beginner: [40, 90], casual: [100, 230], good: [180, 400] }[level.name];
+    const [low, high] = { beginner: [40, 110], casual: [100, 230], good: [180, 400] }[level.name];
     assert.ok(median > low && median < high);
     assert.equal(charts + onions + wands + corners, 200);
     assert.ok(crashes.length >= 600);
