@@ -118,6 +118,15 @@ def test_the_end_and_again(play):
     page.wait_for_function("mode === 'run' && world.lives === 3")
 
 
+def test_new_things_are_explained_twice(play):
+    page, source = play()
+    run(page, source)
+    texts = page.evaluate("""() => { const texts = []; for (let i = 0; i < 3; i++) {
+      world._item("lens", 0, world.distance + 5); world._fill(); hint = 0; say(""); drawHint(); texts.push(document.getElementById("say").textContent);
+      world.items = world.items.filter(i => i.kind !== "lens"); } return texts; }""")
+    assert texts == ["Blink to bounce", "Blink to bounce", ""]
+
+
 def test_best_run_is_marked_on_the_road(play):
     page, source = play()
     page.evaluate("best = 25")

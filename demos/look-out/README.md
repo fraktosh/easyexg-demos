@@ -18,6 +18,7 @@ sneakers, and it looks where you look.
 | Look back to the middle | Runs in the middle |
 | Look to the side of the arrows at a corner | Takes the turn |
 | Blink | Dodges: jumps over an onion, ducks under a mascara wand |
+| Blink just before a giant contact lens | Bounces on it and flies along golden carrots |
 | Do not blink between the big eye and the big glasses | Eats golden carrots, and 15 more at the end |
 | Blink twice on the chart | Starts the game |
 

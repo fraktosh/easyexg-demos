@@ -493,7 +493,7 @@ void main() {
       this.clock = this.motion = this.turn = this.sit = 0;
       this.scene = "";
       this.crash = this.land = this.jump = this.save = 10;
-      this.whip = this.punch = this.wave = this.burst = this.broken = 10;
+      this.whip = this.punch = this.wave = this.burst = this.broken = this.flight = 10;
       this.bend = null;  // the last corner: its side, and where it was
       this.heading = this.nudge = 0;
       this.best = 0;     // where the best run ended. The page sets it
@@ -559,7 +559,7 @@ void main() {
       switch (e.type) {
         case "near": this.whip = 0; break;
         case "heal": this.burst = this.save = 0; break;
-        case "fly": this.save = this.punch = this.jump = this.whip = 0; break;
+        case "fly": this.save = this.punch = this.jump = this.whip = this.flight = 0; break;
         case "stare": if (e.state === "held") this.burst = 0; break;
         case "stage": this.wave = 0; break;
         case "land": this.land = 0; break;
@@ -1242,7 +1242,7 @@ void main() {
         this.bend = null;
         this.crumbs.fill(0);
         this.fadingGold.clear();
-        this.crash = this.land = this.jump = this.save = this.burst = this.wave = 10;
+        this.crash = this.land = this.jump = this.save = this.burst = this.wave = this.flight = 10;
         this.nextPeek = 9;
         this.peek = -1;
         this.shoulder = 1;
@@ -1274,6 +1274,7 @@ void main() {
       this.land += dt;
       this.jump += dt;
       this.crash += dt;
+      this.flight += dt;
       this.save += dt;
       this.burst += dt;
       this.broken += dt;
@@ -1304,7 +1305,9 @@ void main() {
       this.part(this.m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
       this.course(world);
       gaze = max(-1, min(1, gaze));
-      const yaw = this.look(world, gaze, dt);
+      // One pirouette in the air after a contact lens.
+      const spin = r.grounded ? 0 : TAU * smooth(clamp((this.flight - .1) / 1.1));
+      const yaw = this.look(world, gaze, dt) + spin;
       // A look takes up to 0.4 s to confirm. Lean that way at once, so that the runner seems to follow the eyes.
       const pull = scene === "run" && world.phase === "run" ? .6 * (gaze - r.lane) : 0;
       this.nudge = mix(this.nudge, max(-.6, min(.6, pull)), min(1, dt * 16));
