@@ -115,6 +115,41 @@ def test_firmware_logic_on_this_computer(tmp_path, board):
         assert firsts[0][0] == 0 and all(raw.shape == (1, 20) for _, raw in firsts)
 
 
+@pytest.mark.skipif(not shutil.which("c++"), reason="needs a C++ compiler")
+@pytest.mark.parametrize("board", ["arduino", "esp32"])
+def test_firmware_with_two_boards(tmp_path, board):
+    """The settings from demos/arm-wrestling/README.md: two EasyEXG boards at 1000 Hz."""
+    for part in ("host_test", "firmware"):
+        shutil.copytree(HERE / part, tmp_path / part)
+    sketch = tmp_path / "firmware/easyexg_stream/easyexg_stream.ino"
+    code = sketch.read_text()
+    readme = (HERE.parent / "arm-wrestling/README.md").read_text()
+    for name in ("const uint8_t PINS[] = ", "const uint16_t FS = "):
+        setting = re.escape(name) + r"[^;]*;"
+        code, changed = re.subn(setting, re.search(setting, readme)[0], code)
+        assert changed == 1
+    sketch.write_text(code)
+    subprocess.run(["c++", "-std=c++17", "-Wall", "-Werror", *(["-DESP32"] if board == "esp32" else []),
+                    "-I", tmp_path / "host_test", tmp_path / "host_test/main.cpp", "-o", tmp_path / "sketch"], check=True)
+    lines = subprocess.run([tmp_path / "sketch"], capture_output=True, check=True).stdout.splitlines(keepends=True)
+    serial = [x for x in lines if not x.startswith((b"ble", b"config"))]
+    blocks = bridge.SerialDecoder().feed(b"".join(serial))
+    settings = blocks[0][0]
+    assert settings["fs"] == 1000 and settings["ch"] == 2
+
+    def check(values):  # the stand-in analogRead() counts up, so player 1 gets the even readings
+        assert values[0].tolist() == [2 * i % 1000 for i in range(values.shape[1])]
+        assert values[1].tolist() == [(2 * i + 1) % 1000 for i in range(values.shape[1])]
+
+    check(np.concatenate([raw for _, _, raw in blocks], axis=1))
+    longest = len("4095,4095\n")
+    assert longest * settings["fs"] < 115200 / 10  # fits the serial speed, 10 bits per character
+    if board == "esp32":
+        packets = [bytes.fromhex(x[4:].decode()) for x in lines if x.startswith(b"ble")]
+        assert packets and max(map(len, packets)) <= 182
+        assert all(bridge.decode_ble(p, settings)[1].shape == (2, 40) for p in packets)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="needs a Unix pseudo-terminal")
 def test_simulator_to_serial_to_websocket():
     pytest.importorskip("serial")

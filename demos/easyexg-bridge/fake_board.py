@@ -47,12 +47,13 @@ def main() -> int:
     p.add_argument("--mode", choices=MODES, default="eog")
     p.add_argument("--fs", type=int, help="sample rate (default depends on the mode)")
     p.add_argument("--adc", choices=("arduino", "esp32"), default="arduino")
+    p.add_argument("--players", type=int, default=1, help="number of EasyEXG boards on this Arduino or ESP32 (default 1)")
     p.add_argument("--seed", type=int)
     p.add_argument("--out", help="existing serial port to write to, instead of a new virtual one")
     p.add_argument("--control-port", type=int, default=8616, help="HTTP control port, 0 = off")
     args = p.parse_args()
 
-    sim = Simulator(args.mode, args.fs, seed=args.seed, adc=args.adc)
+    sim = Simulator(args.mode, args.fs, players=args.players, seed=args.seed, adc=args.adc)
     if args.control_port:
         control.start(control.make_server(sim, "127.0.0.1", args.control_port, []))
     if args.out:

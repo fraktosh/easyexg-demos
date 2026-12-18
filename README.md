@@ -22,6 +22,9 @@ biosignal board. Everything runs in simulation first, so you need no hardware to
 <tr>
 <td width="33%" valign="top"><a href="demos/desk-tension-nudge"><img src="media/desk-tension-nudge.gif" alt="Desk tension nudge" width="100%"></a><br><b><a href="demos/desk-tension-nudge">Desk tension nudge</a></b> (EMG)<br>A reminder when your shoulders stay tense. <a href="media/desk-tension-nudge.mp4">Video</a></td>
 <td width="33%" valign="top"><a href="demos/eyes-closed-lamp"><img src="media/eyes-closed-lamp.gif" alt="Eyes-closed lamp" width="100%"></a><br><b><a href="demos/eyes-closed-lamp">Eyes-closed lamp</a></b> (EEG)<br>Close your eyes and the lamp goes dark. <a href="media/eyes-closed-lamp.mp4">Video</a></td>
+<td width="33%" valign="top"><a href="demos/arm-wrestling"><img src="media/arm-wrestling.gif" alt="Arm wrestling" width="100%"></a><br><b><a href="demos/arm-wrestling">Arm wrestling</a></b> (EMG)<br>Two players, two boards. The harder squeeze wins. <a href="media/arm-wrestling.mp4">Video</a></td>
+</tr>
+<tr>
 <td width="33%" valign="top"><a href="demos/easyexg-bridge"><img src="media/easyexg-bridge.gif" alt="EasyEXG bridge" width="100%"></a><br><b><a href="demos/easyexg-bridge">EasyEXG bridge</a></b> (any)<br>Firmware and bridge that connect the real board. <a href="media/easyexg-bridge.mp4">Video</a></td>
 </tr>
 </table>
@@ -49,6 +52,7 @@ Every demo needs one kind of signal. Stop the simulator and start it again in th
 | poker-face | `exgsim --mode ecg --players 4` |
 | fear-meter (open `index.html?preview=1`), heart-on-sleeve | `exgsim --mode ecg` |
 | desk-tension-nudge (open `index.html?speed=10`) | `exgsim --mode emg` |
+| arm-wrestling | `exgsim --mode emg --players 2` |
 | eyes-closed-lamp | `exgsim --mode eeg` |
 
 ## From simulation to the real board
@@ -56,7 +60,8 @@ Every demo needs one kind of signal. Stop the simulator and start it again in th
 The demos read a WebSocket in the [PiEEG-server](https://github.com/pieeg-club/PiEEG-server) format and do not care who
 sends it. Flash the [bridge firmware](demos/easyexg-bridge), start `bridge.py` instead of `exgsim`, and reload the page.
 For another address, add `?ws=ws://host:port`. For several players, list one address per board, separated by commas, and
-connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-players).
+connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-players). Arm wrestling can also use
+[two EasyEXG boards on one ESP32](demos/arm-wrestling#wiring).
 
 ## What is in the repository
 
@@ -65,7 +70,7 @@ connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-play
 | [`src/exgsim`](src/exgsim) | Simulator for ECG, EMG, EOG and EEG, with ground truth and replay of real recordings |
 | [`src/exgdetect`](src/exgdetect) | Detectors: blinks, left/right looks, heartbeats, heart-rate spikes, clenches, tension, alpha waves |
 | [`demos/shared/exgdetect.js`](demos/shared/exgdetect.js) | The same detectors in JavaScript. A test compares both, event by event |
-| [`demos`](demos) | The nine demos, each with a README and tests. Plain HTML and JavaScript, no build step |
+| [`demos`](demos) | The ten demos, each with a README and tests. Plain HTML and JavaScript, no build step |
 | [`METRICS.md`](METRICS.md) | Precision, recall and latency, on simulated and on real public recordings |
 
 ### How good are the detectors?

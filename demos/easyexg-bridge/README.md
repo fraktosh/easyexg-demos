@@ -61,6 +61,8 @@ python demos/easyexg-bridge/bridge.py --ble --mode ecg
 > electrically connected to each other, even if the laptop runs on battery. Never connect two people to the same board.
 
 Each person needs their own EasyEXG, their own ESP32 with Bluetooth, their own battery and their own bridge.
+[Arm wrestling](../arm-wrestling#wiring) can also run with two EasyEXG boards on one ESP32. That joins the two players
+electrically, so read its safety rules first.
 
 1. **Name each ESP32.** In `startBle()` in the sketch, change `BLEDevice::init("EasyEXG")` to `"EasyEXG1"` before you
    flash the first one, to `"EasyEXG2"` before the second, and so on. With equal names, a bridge can pick the wrong

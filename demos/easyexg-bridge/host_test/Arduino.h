@@ -6,7 +6,7 @@
 #include <cstring>
 
 #define F(text) text
-const uint8_t A0 = 0;
+const uint8_t A0 = 0, A3 = 3;
 
 // Time starts just before micros() wraps around, which happens every 71 minutes.
 inline uint32_t fakeUs = 0xFFFFFFFFu - 300000u;

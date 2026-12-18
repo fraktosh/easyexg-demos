@@ -24,7 +24,7 @@
 */
 
 // ---------------- settings ----------------
-const uint8_t PINS[] = {A0};        // more than one pin: only for electrodes on the SAME person
+const uint8_t PINS[] = {A0};        // one pin per EasyEXG; two people: read demos/arm-wrestling/README.md first
 const uint16_t FS = 500;            // samples per second: EOG/EEG 250, ECG 500, EMG 500-1000
 #define USE_BLE 1                   // ESP32 only; serial works at the same time
 
