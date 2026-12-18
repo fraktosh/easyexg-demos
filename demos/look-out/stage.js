@@ -648,7 +648,9 @@ void main() {
     headband(r, phase, duck) {
       const m = this.m, still = this.reduced;
       const whip = max(0, 1 - this.whip * 3.5);
-      const drift = still ? 0 : .37 * Math.tanh(r.vx / 14);
+      // The tails blow away from the side the eye looks to, and their dark rim stays behind them.
+      const drift = (still ? 0 : .37 * Math.tanh(r.vx / 14)) + .55 * this.lane * (1 - this.camera.face);
+      const rim = .027 * (1 - 2 * this.camera.face);
       const lift = still ? 0 : -.036 * max(-10, r.vy);
       this.push(0, .39, -.636);
       for (const side of [-1, 1]) {
@@ -657,7 +659,7 @@ void main() {
         const roll = side * (lift + flutter + .23 * duck - .14 + .14 * side);
         const yaw = side * .65 + drift;
         this.push(0, 0, 0, roll, yaw, 0, .82 + .11 * side, 1, 1);
-        this.part(cloth, C.ink, 0, -.008, .027, 1.045, 1.34, 1);
+        this.part(cloth, C.ink, 0, -.008, rim, 1.045, 1.34, 1);
         this.part(cloth, C.carrot, 0, 0, 0, 1, 1, 1);
         this.pop();
       }
@@ -674,7 +676,7 @@ void main() {
       }
       this.steered += dt;
       const overshoot = this.reduced ? 0 : .147 * sin(PI * clamp(this.steered / .26));
-      const target = side ? 1.91 * side + .12 * gaze + side * overshoot : 2 * gaze;
+      const target = side ? 2.2 * side + .12 * gaze + side * overshoot : 2.3 * gaze;
       let yaw = mix(target, -1.31 * gaze, face);
       const straight = !this.reduced && this.scene === "run" && world.phase === "run" &&
         world.stare == null && !side && abs(gaze) < .2 && !r.duck && r.grounded;
@@ -1140,7 +1142,9 @@ void main() {
       const phase = this.stride;
       const shake = this.reduced ? 0 : max(0, 1 - this.crash / .265);
       p.x = r.x * mix(.06, 1, p.face);
-      p.dx = .011 * shake * sin(108 * this.crash);
+      // On a wide screen the runner stands beside the text.
+      const aside = .375 * p.face * smooth(clamp((this.width / this.height - 1.3) / .4));
+      p.dx = aside + .011 * shake * sin(108 * this.crash);
       p.base += shake * .013 * cos(84 * this.crash);
       if (!this.reduced) p.base += .003 * cos(2 * phase) * (1 - p.face);
       return phase;

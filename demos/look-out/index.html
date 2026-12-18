@@ -38,13 +38,15 @@
   #hud { position: absolute; left: 50%; top: 2.6vh; translate: -50% 0; text-align: center; transition: opacity .3s; } body:not(.play) #hud { opacity: 0; }
   /* Stickers: a paper edge keeps the words readable in front of anything. */
   #metres { --u: clamp(7px, 1.5vh, 11px); gap: calc(.9 * var(--u)); } #metres svg { overflow: visible; } #metres .edge { stroke: var(--paper); stroke-width: 2.1; stroke-linejoin: round; }
-  #say, #hud .row { paint-order: stroke; -webkit-text-stroke: 10px var(--paper); stroke-linejoin: round; } #hud .row { -webkit-text-stroke-width: 7px; } #lives svg { filter: drop-shadow(0 0 0 var(--paper)); }
-  #hud .row { gap: 8px; margin-top: 10px; font-size: 20px; font-weight: 800; }
-  #lives { display: flex; gap: 5px; margin-right: 10px; } #lives svg { width: 27px; height: 27px; fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; overflow: visible; }
+  #say { paint-order: stroke; -webkit-text-stroke: 10px var(--paper); stroke-linejoin: round; }
+  #hud .row { width: fit-content; gap: 7px; margin: 9px auto 0; padding: 5px 14px 5px 8px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 20px; font-weight: 800; line-height: 1.2; }
+  #lives { display: flex; gap: 4px; margin-right: 8px; } #lives svg { width: 25px; height: 25px; fill: none; stroke: var(--paper); stroke-width: .6; stroke-linecap: round; overflow: visible; }
   #hud .carrot { width: 20px; height: 24px; }
   #say { position: absolute; left: 50%; top: 19vh; translate: -50% 0; width: min(560px, 90vw); text-align: center; font-size: clamp(34px, 5vw, 62px); line-height: 1.04; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; pointer-events: none; }
   #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
   #say.gone { opacity: 0; transition: opacity .35s; }
+  #timer { position: absolute; left: 50%; top: calc(19vh + clamp(50px, 7vw, 82px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
+  #timer i { display: block; height: 100%; margin: auto; border-radius: 99px; background: #ffd23c; width: calc(100% * var(--left, 1)); }
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
   @media (max-width: 1080px) { #optician { display: none; } }
   @media (max-height: 560px) { #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
@@ -55,8 +57,9 @@
   <canvas id="stage" aria-hidden="true"></canvas>
   <svg id="optician" aria-hidden="true"></svg>
   <div id="hud"><div id="metres" class="letters" role="img"></div>
-    <div class="row"><span id="lives" role="img"></span><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="carrots" class="num">0</span></div></div>
+    <div class="row"><span id="lives" role="img"></span><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="carrots" class="num" role="img">0</span></div></div>
   <div id="say" class="gone" aria-live="polite"></div>
+  <div id="timer" aria-hidden="true"><i></i></div>
   <div id="chart">
     <div id="sheet"><h1 id="one" class="letters"></h1><div id="two" class="letters" role="img"></div><p id="three"></p><p id="four"></p><p id="five"></p></div>
     <div id="bar"></div>
@@ -91,7 +94,7 @@ function write(node, text, sticker) {
 
 const optician = Peeps.into($("optician"), { body: "BlazerBlackTee", hair: "Bun", face: "Smile", accessory: "GlassRoundThick", skin: "#8f5838", shirt: "#fffdf8", ink: "#1c1433", white: "#fffdf8" }, "-10 -70 900 1180");
 
-let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {};
+let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {}, stareFor = 1;
 let lid = 0, blinkAt = -1, checked = false, wrong = 0, looked = null, swapping = false, flip = Exg.query.get("flip") === "1", sayTimer;
 const sound = new LookOutSound();
 try { stage = new LookOutStage($("stage"), { reduced }); } catch { chart("", "", "This browser cannot draw the game", "It needs WebGL 2.", "", "Try a current Chrome, Firefox or Safari"); }
@@ -170,13 +173,14 @@ function tell(e) {
   stage.event(e); sound.event(item ? { ...e, kind: item.kind } : e);
   if (e.type === "lesson") { say(LESSONS[e.name], e.name === "done" ? 2 : 0); if (e.name === "done") localStorage.setItem("look-out-learned", "1"); }
   if (e.type === "crash" && item) crashes[item.kind] = (crashes[item.kind] || 0) + 1;
+  if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
   if (e.type === "saved" && mode === "run") say("Phew!", .7);
   if (e.type === "stage" && mode === "run" && e.n > 1) say("Faster!", .8);
   if (e.type === "over") finish();
 }
 
-const LIFE = { open: '<svg viewBox="0 0 5 5"><circle cx="2.5" cy="2.5" r="2.5" stroke="#fffdf8"/><circle cx="2.5" cy="2.5" r="2" fill="#fffdf8"/><circle cx="2.5" cy="2.5" r=".8" fill="#1c1433" stroke="none"/></svg>', shut: '<svg viewBox="0 0 5 5"><path stroke="#fffdf8" stroke-width="2.2" d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/><path d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/></svg>' };
+const LIFE = { open: '<svg viewBox="0 0 5 5" aria-hidden="true"><circle cx="2.5" cy="2.5" r="2.1" fill="#fffdf8" stroke="none"/><circle cx="2.5" cy="2.5" r="1.25" fill="#17a39a" stroke="none"/><circle cx="2.5" cy="2.5" r=".65" fill="#1c1433" stroke="none"/></svg>', shut: '<svg viewBox="0 0 5 5" aria-hidden="true"><path d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/></svg>' };
 function drawHud() {
   write($("metres"), String(Math.floor(world.distance)), true);
   const lives = $("lives");
@@ -209,6 +213,8 @@ function frame(now) {
   for (const e of world.takeEvents()) if (mode === "run" || mode === "learn") tell(e);
   if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);
   if (mode === "run" || mode === "learn") drawHud();
+  document.body.classList.toggle("stare", mode === "run" && world.stare !== null);
+  if (world.stare !== null) $("timer").style.setProperty("--left", (world.stare / stareFor).toFixed(3));
   const age = now - blinkAt;
   lid = blinkAt < 0 || age > 260 ? 0 : age < 60 ? age / 60 : age < 130 ? 1 : 1 - (age - 130) / 130;
   const gaze = eyes ? eyes.gaze : 0;
