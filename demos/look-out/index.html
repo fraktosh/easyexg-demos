@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Look Out</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --iris: #b3a1f7; --ink: #1c1433; --paper: #fffdf8; --red: #ff4f6d; --carrot: #ff7a1a; --leaf: #1f9d63; }
+  body { height: 100vh; height: 100dvh; background: var(--ink); color: var(--iris); }
+  main { position: relative; overflow: hidden; min-height: 0; background: var(--iris); color: var(--ink); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .row { display: flex; justify-content: center; align-items: center; }
+
+  /* Letters on the 5 by 5 grid of an optician's chart. --u is one fifth of the letter height. */
+  .letters { display: flex; justify-content: center; gap: calc(1.25 * var(--u)); }
+  .letters svg { height: calc(5 * var(--u)); fill: none; stroke: currentColor; overflow: hidden; }
+  .letters .eye { overflow: visible; transition: scale .07s; } .blink .eye { scale: 1 .08; }
+  .eye circle { fill: currentColor; stroke: none; transform: translateX(calc(.85px * var(--gaze, 0))); }
+
+  /* The chart is a roller blind. It comes down with news and goes up when there is something to do. */
+  #chart { position: absolute; left: 50%; top: 0; width: min(620px, 92vw); translate: -50% 0; transition: translate .7s cubic-bezier(.3, 1.25, .5, 1); text-align: center; }
+  #chart.up { translate: -50% calc(-100% - 20px); transition: translate .45s cubic-bezier(.6, -.2, .8, .4); visibility: hidden; transition-property: translate, visibility; }
+  #sheet { background: var(--paper); border: 4px solid var(--ink); border-top: 0; padding: clamp(22px, 5vh, 46px) 24px clamp(16px, 3vh, 26px); }
+  #bar { height: 16px; margin: 0 -12px; background: var(--red); border: 4px solid var(--ink); border-radius: 99px; }
+  #tag { display: inline-block; position: relative; margin-top: 26px; padding: 11px 24px 13px; background: var(--ink); color: var(--paper); border-radius: 99px; font-size: clamp(19px, 2vw, 25px); font-weight: 800; letter-spacing: -.01em; }
+  #tag::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 26px; border-left: 4px solid var(--ink); translate: -50% 0; }
+  #one { --u: clamp(11px, min(3.5vw, 2.9vh), 22px); }
+  #two { --u: clamp(7px, min(2.1vw, 1.75vh), 13px); margin-top: calc(1.6 * var(--u)); }
+  #chart p { font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+  #three { font-size: clamp(20px, 2.3vw, 29px); margin-top: 2.2vh; } #four { font-size: clamp(16px, 1.55vw, 20px); margin-top: .5vh; } #five { font-size: 14px; margin-top: .8vh; }
+
+  #optician { position: absolute; left: 3vw; bottom: 0; height: min(62vh, 44vw); transition: translate .6s cubic-bezier(.3, .9, .3, 1); }
+  .play #optician { translate: -130% 0; }
+
+  /* Everything worth reading is on the middle line, because a look to the side steers. */
+  #hud { position: absolute; left: 50%; top: 2.6vh; translate: -50% 0; text-align: center; transition: opacity .3s; } body:not(.play) #hud { opacity: 0; }
+  #metres { --u: clamp(7px, 1.5vh, 11px); }
+  #hud .row { gap: 8px; margin-top: 10px; font-size: 20px; font-weight: 800; }
+  #lives { display: flex; gap: 5px; margin-right: 10px; } #lives svg { width: 27px; height: 27px; fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; overflow: visible; }
+  #hud .carrot { width: 20px; height: 24px; }
+  #say { position: absolute; left: 50%; top: 19vh; translate: -50% 0; width: min(560px, 90vw); text-align: center; font-size: clamp(34px, 5vw, 62px); line-height: 1.04; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; pointer-events: none; }
+  #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
+  #say.gone { opacity: 0; transition: opacity .35s; }
+  #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
+  @media (max-width: 1080px) { #optician { display: none; } }
+  @media (max-height: 560px) { #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <svg id="optician" aria-hidden="true"></svg>
+  <div id="hud"><div id="metres" class="letters" role="img"></div>
+    <div class="row"><span id="lives" role="img"></span><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="carrots" class="num">0</span></div></div>
+  <div id="say" class="gone" aria-live="polite"></div>
+  <div id="chart">
+    <div id="sheet"><h1 id="one" class="letters"></h1><div id="two" class="letters"></div><p id="three"></p><p id="four"></p><p id="five"></p></div>
+    <div id="bar"></div>
+    <div id="tag" role="status"></div>
+  </div>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
+<script src="eyes.js"></script>
+<script src="world.js"></script>
+<script src="stage.js"></script>
+<script src="sound.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const GLYPHS = { L: "M.5 0V4.5H5", K: "M.5 0V5M5.1-.4L.6 3.5M2 2.1L4.9 5.5", U: "M.5 0V2.6A2 1.9 0 0 0 4.5 2.6V0", T: "M0 .5H5M2.5 0V5",
+  0: "M2.5.5A2 2 0 1 0 2.5 4.5 2 2 0 1 0 2.5.5Z", 1: "M.4 1.7L2.5.3V5", 2: "M.5 1.9C.5.1 4.5 0 4.5 1.7 4.5 3 1.2 3.2.7 4.5H5", 3: "M.3.5H3.9L2.1 2.1C4.9 2 4.9 4.5 2.4 4.5 1.4 4.5.8 4.2.2 3.6",
+  4: "M3.6 5V0M3.5-.2L.6 3.5H5", 5: "M4.6.5H1.1V2.4C2.8 1.6 4.5 2 4.5 3.1 4.5 4.8 1.6 4.9.3 3.8", 6: "M4.4.3C1.6.4.5 1.9.5 3.1M2.5 1.9A2 1.3 0 1 0 2.5 4.5 2 1.3 0 1 0 2.5 1.9Z",
+  7: "M0 .5H4.3L1.7 5.2", 8: "M2.5.5A1.6.9 0 1 0 2.5 2.3 1.6.9 0 1 0 2.5.5ZM2.5 2.3A2 1.1 0 1 0 2.5 4.5 2 1.1 0 1 0 2.5 2.3Z", 9: "M.6 4.7C3.4 4.6 4.5 3.1 4.5 1.9M2.5 3.1A2 1.3 0 1 0 2.5.5 2 1.3 0 1 0 2.5 3.1Z" };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SEED = Exg.option("seed", 0, 0, 1e9), AUTO = Exg.query.get("auto") === "1";
+
+/** Writes text in chart letters. Every O is an eye. */
+function write(node, text) {
+  if (node.dataset.text === text) return;
+  node.dataset.text = text;
+  node.setAttribute("aria-label", text);
+  node.innerHTML = [...text].map(c => c === "O" ? `<svg class="eye" viewBox="0 0 5 5"><path d="${GLYPHS[0]}"/><circle cx="2.5" cy="2.5" r=".85"/></svg>`
+    : `<svg viewBox="0 0 ${c === "1" ? 3 : 5} 5"><path d="${GLYPHS[c]}"/></svg>`).join("");
+}
+
+const optician = Peeps.into($("optician"), { body: "BlazerBlackTee", hair: "Bun", face: "Smile", accessory: "GlassRoundThick", skin: "#8f5838", shirt: "#fffdf8", ink: "#1c1433", white: "#fffdf8" }, "-10 -70 900 1180");
+
+let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {};
+let lid = 0, blinkAt = -1, checked = false, wrong = 0, sayTimer;
+const sound = new LookOutSound();
+try { stage = new LookOutStage($("stage"), { reduced }); } catch { chart("", "", "This browser cannot draw the game", "It needs WebGL 2.", "", "Try a current Chrome, Firefox or Safari"); }
+
+function chart(one, two, three, four, five, tag) {
+  write($("one"), one); write($("two"), two);
+  $("three").textContent = three; $("four").textContent = four; $("five").textContent = five; $("tag").textContent = tag;
+  $("one").hidden = !one; $("two").hidden = !two;
+  $("chart").classList.remove("up");
+}
+
+function say(text, seconds) {
+  clearTimeout(sayTimer);
+  const node = $("say");
+  node.classList.remove("pop", "gone");
+  node.textContent = text; void node.offsetWidth;
+  node.classList.add(text ? "pop" : "gone");
+  if (seconds) sayTimer = setTimeout(() => node.classList.add("gone"), 1000 * seconds);
+}
+
+const fresh = lessons => new LookOutWorld({ seed: SEED || 1 + Math.floor(Math.random() * 1e9), lessons });
+const learned = () => localStorage.getItem("look-out-learned") === "1";
+
+function enter(name) { mode = name; since = 0; document.body.classList.toggle("play", name === "run" || name === "learn"); }
+
+function welcome() {
+  enter("start");
+  scene = "front"; world = fresh(true); say(""); optician.face("Smile");
+  checked = false; wrong = 0;
+  chart("LOOK", "OUT", "You run where you look", "Blink to jump. Blink twice to duck.", "", "Look left");
+}
+
+/** Before the first run: a look to the left shows that the signal works, and which way round the electrodes are. */
+function check(lane) {
+  if (lane < 0) { checked = true; since = 0; $("tag").textContent = "Blink twice to start"; }
+  else if (++wrong === 2) { eyes.flip = !eyes.flip; wrong = 0; $("tag").textContent = "Electrodes were swapped. Look left again"; }
+}
+
+function begin(lessons) {
+  world = fresh(lessons); scene = "run"; crashes = {};
+  sound.event({ type: "start" });
+  enter(lessons ? "learn" : "run");
+  $("chart").classList.add("up");
+  say(lessons ? "" : "Look out!", 1.2);
+  drawHud();
+}
+
+const NAMES = { chart: ["an eye chart", "Eye charts"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"] };
+function finish() {
+  const metres = Math.floor(world.distance), first = best === 0, record = metres > best, [kind, n] = Object.entries(crashes).sort((a, b) => b[1] - a[1])[0] || [];
+  if (metres > best) localStorage.setItem("look-out-best", best = metres);
+  enter("over"); scene = "over"; say("");
+  const why = !kind ? "" : n === 1 ? `You ran into ${NAMES[kind][0]}.` : `${NAMES[kind][1]} got you ${n === 2 ? "twice" : "three times"}.`;
+  chart(String(metres), "", record && !first ? "metres. Your best run yet!" : "metres", `${why} ${world.carrots} ${world.carrots === 1 ? "carrot" : "carrots"} eaten.`.trim(), record ? "" : `Your best run is ${best} metres.`, "Blink twice to run again");
+  optician.face(record ? "SmileTeeth" : "Concerned");
+}
+
+const LESSONS = { left: "Look left and keep looking", right: "Now look right", jump: "Blink to jump", duck: "Blink twice to duck", done: "You can see! Now run" };
+function tell(e) {
+  const item = e.id && world.items.find(i => i.id === e.id);
+  stage.event(e); sound.event(item ? { ...e, kind: item.kind } : e);
+  if (e.type === "lesson") { say(LESSONS[e.name], e.name === "done" ? 2 : 0); if (e.name === "done") localStorage.setItem("look-out-learned", "1"); }
+  if (e.type === "crash" && item) crashes[item.kind] = (crashes[item.kind] || 0) + 1;
+  if (e.type === "saved" && mode === "run") say("Phew!", .7);
+  if (e.type === "stage" && mode === "run" && e.n > 1) say("Faster!", .8);
+  if (e.type === "over") finish();
+}
+
+const LIFE = { open: '<svg viewBox="0 0 5 5"><circle cx="2.5" cy="2.5" r="2" fill="#fffdf8"/><circle cx="2.5" cy="2.5" r=".8" fill="#1c1433" stroke="none"/></svg>', shut: '<svg viewBox="0 0 5 5"><path d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/></svg>' };
+function drawHud() {
+  write($("metres"), String(Math.floor(world.distance)));
+  const lives = $("lives");
+  if (lives.dataset.n !== String(world.lives)) {
+    lives.dataset.n = world.lives;
+    lives.setAttribute("aria-label", `${world.lives} of 3 lives`);
+    lives.innerHTML = [0, 1, 2].map(i => i < world.lives ? LIFE.open : LIFE.shut).join("");
+  }
+  $("carrots").textContent = world.carrots;
+}
+
+function act(e) {
+  if (e.type === "blink") { blinkAt = performance.now(); document.body.classList.add("blink"); setTimeout(() => document.body.classList.remove("blink"), 130); }
+  if (mode === "run" || mode === "learn") {
+    if (e.type === "steer") world.steer(e.lane, e.age);
+    if (e.type === "blink") world.blink(e.age);
+  } else if (mode === "start" && !checked) { if (e.type === "steer" && e.lane) check(e.lane); }
+  else if (e.type === "double_blink" && since > (mode === "over" ? 1.5 : .4)) begin(mode === "start" && !learned());
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000);
+  last = now; since += dt;
+  if (!stage || !world) return;
+  if (mode !== "over" && mode !== "wait") world.tick(dt);
+  if (mode === "start" && world.distance > 400) world = fresh(true);
+  for (const e of world.takeEvents()) if (mode === "run" || mode === "learn") tell(e);
+  if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);
+  if (mode === "run" || mode === "learn") drawHud();
+  const age = now - blinkAt;
+  lid = blinkAt < 0 || age > 260 ? 0 : age < 60 ? age / 60 : age < 130 ? 1 : 1 - (age - 130) / 130;
+  const gaze = eyes ? eyes.gaze : 0;
+  document.body.style.setProperty("--gaze", gaze.toFixed(3));
+  stage.draw(world, { gaze, lid, scene }, dt);
+  sound.frame(world, scene);
+  if (AUTO && control) autopilot(now);
+}
+addEventListener("resize", () => stage?.resize());
+
+/** ?auto=1: the simulated eyes play by themselves. They move early enough for the detector to confirm the move in time. */
+const LATENCY = { jump: .2, duck: .2, left: .22, right: .37 };
+let next = { act: "", free: 0 };
+function autopilot(now) {
+  if (mode === "start" || mode === "over") {
+    if (since < 2 || now < next.free) return;
+    next.free = now + 2500;
+    if (mode === "start" && !checked) return simulate({ type: "look_left", hold: .8, amplitude: 250 });
+    simulate(BLINK); simulate({ ...BLINK, delay: .35 });
+    return;
+  }
+  const plan = world.plan(), act = plan && plan.act + plan.lane;
+  if (!plan || (act === next.act && now < next.free)) return;
+  const turn = plan.lane - world.runner.lane;
+  if (plan.in > (plan.act === "steer" ? LATENCY[turn < 0 ? "left" : "right"] : LATENCY[plan.act])) return;
+  next = { act, free: now + 450 };
+  simulate(plan.act !== "steer" ? BLINK : plan.lane < 0 ? LOOK.ArrowLeft : plan.lane > 0 ? LOOK.ArrowRight : BACK);
+}
+
+// With the simulator, the arrow keys and the space bar move simulated eyes. The signal takes the same way as a real one.
+let control = null;
+const BLINK = { type: "blink", duration: .2, amplitude: 250 }, BACK = { type: "look_left", amplitude: 20, hold: .01 };
+const LOOK = { ArrowLeft: { type: "look_left", hold: 0, amplitude: 250 }, ArrowRight: { type: "look_right", hold: 0, amplitude: 250 } };
+const simulate = event => fetch(`${control}/event`, { method: "POST", body: JSON.stringify(event) }).catch(() => {});
+const held = new Set();
+addEventListener("keydown", e => {
+  if (!control || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target.closest?.("button"))) return;
+  if (LOOK[e.key]) { held.add(e.key); simulate(LOOK[e.key]); }
+  else if (e.key === " " || e.key === "ArrowUp") simulate(BLINK);
+  else if (e.key === "ArrowDown") { simulate(BLINK); simulate({ ...BLINK, delay: .35 }); }
+  else return;
+  e.preventDefault();
+});
+addEventListener("keyup", e => { if (held.delete(e.key) && !held.size) simulate(BACK); });
+
+if (stage) Exg.start({
+  mode: "eog",
+  sim: [{ label: "Look left (hold)", hold: [LOOK.ArrowLeft, BACK] }, { label: "Look right (hold)", hold: [LOOK.ArrowRight, BACK] }, { label: "Blink", event: BLINK }, { label: "Blink twice", event: [BLINK, { ...BLINK, delay: .35 }] }],
+  onReady([p]) {
+    eyes = new LookOutEyes(p.fs, { mains: p.mains, flip: Exg.query.get("flip") === "1" });
+    control = p.welcome.mock && p.welcome.control_port ? `http://${new URL((Exg.query.get("ws") || "ws://localhost:1616").split(",")[0]).hostname}:${p.welcome.control_port}` : null;
+    welcome();
+    if (control) $("five").textContent = "No electrodes? The arrow keys and the space bar move the simulated eyes.";
+  },
+  onLost() {
+    eyes = null; enter("wait"); scene = "front"; world ||= fresh(true); say("");
+    chart("LOOK", "OUT", "No signal from your eyes", "Start the simulator with exgsim\u00a0\u2011\u2011mode\u00a0eog, or connect the board.", "", "Waiting for a signal");
+  },
+  onSample(i, uV, t) { if (i === 0 && eyes) for (const e of eyes.push(uV, t)) act(e); },
+});
+// Browsers allow sound only after a click, and the eyes cannot click.
+const noise = Exg.el("button", { type: "button", id: "sound", textContent: "Sound on", onclick() { sound.on = !sound.on; noise.textContent = sound.on ? "Sound off" : "Sound on"; } });
+document.querySelector(".exg-status")?.after(noise);
+if (stage) requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Look Out stage preview</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #1c1433; }
+  canvas { display: block; width: 100vw; height: 100vh; margin: auto; }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<script src="stage.js"></script>
+<script>
+"use strict";
+const query = new URLSearchParams(location.search);
+const read = (key, fallback = 0) => query.has(key) ? Number(query.get(key)) : fallback;
+const canvas = document.querySelector("canvas");
+if (read("w")) canvas.style.width = read("w") + "px";
+if (read("h")) canvas.style.height = read("h") + "px";
+const stage = new LookOutStage(canvas, { reduced: !!read("reduced") });
+const scene = query.get("scene") || "run";
+const pose = { scene, gaze: read("gaze"), lid: read("lid") };
+const runner = {
+  x: 0, y: 0, vx: 0, vy: 0, lane: 0, grounded: true, duck: read("duck"),
+  shield: !!read("shield"), safe: read("safe"), hurt: Infinity,
+};
+const world = {
+  time: read("t", 3), speed: read("speed", 12), distance: 0, runner, items: [],
+  slow: 1, drops: read("drops"), phase: scene === "over" ? "over" : query.get("phase") || "run",
+};
+const layout = [
+  ["carrot", 1, .8, .82], ["chart", -1, 7, 0, 1.2], ["onion", 1, 10, 0, .9],
+  ["shades", 0, 14, 1], ["mascara", 1, 23, 1.05, .6], ["decoy", 1, 34, 0],
+  ["drops", 0, 39, 1], ["chart", -1, 48, 0, 8],
+];
+const start = world.time * world.speed;
+for (let repeat = 0; repeat < 2; repeat++) {
+  for (const [kind, lane, offset, y, length = 0] of layout) {
+    const id = world.items.length + 1;
+    const x = lane * (kind === "decoy" ? 5.2 : 2.4);
+    world.items.push({ id, kind, lane, x, y, z: start + offset + repeat * 65,
+      length, taken: false, passed: false, variant: (id - 2) & 7 });
+  }
+}
+
+function draw(dt) {
+  world.time += dt;
+  world.distance = world.time * world.speed;
+  while (world.items[0].z < world.distance - 12) {
+    const item = world.items.shift();
+    item.z += 130;
+    world.items.push(item);
+  }
+  if (dt && !query.has("lid")) pose.lid = Math.max(0, 1 - Math.abs(world.time % 4 - 2) * 10);
+  stage.draw(world, pose, dt);
+}
+let last = performance.now();
+function animate(now) {
+  draw(Math.max(0, (now - last) / 1000));
+  last = now;
+  requestAnimationFrame(animate);
+}
+addEventListener("resize", () => { stage.resize(); draw(0); });
+canvas.addEventListener("webglcontextrestored", () => draw(0));
+draw(0);
+if (read("play")) requestAnimationFrame(animate);
+</script>
+</body>
+</html>

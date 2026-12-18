@@ -1,0 +1,134 @@
+"""Look Out in Chrome. The eyes are simulated, and every move takes the whole way: signal, detector, steering, game."""
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).parent
+
+
+@pytest.fixture
+def play(open_demo, sim):
+    def start(*options, **query):
+        source = sim("eog", *options)
+        page = open_demo("look-out", source, seed=3, **query)
+        page.wait_for_function("mode === 'start' && since > 1.1")
+        return page, source
+
+    return start
+
+
+def blink_twice(source):
+    source.event("blink", duration=.2, amplitude=250)
+    source.event("blink", duration=.2, amplitude=250, delay=.35)
+
+
+def check(page, source):
+    source.event("look_left", hold=.6, amplitude=250)
+    page.wait_for_function("checked && since > 1")
+
+
+def run(page, source):
+    """Starts a real run, without the lessons."""
+    page.evaluate("localStorage.setItem('look-out-learned', '1')")
+    if not page.evaluate("checked"):
+        check(page, source)
+    blink_twice(source)
+    page.wait_for_function("mode === 'run'")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_rules():
+    done = subprocess.run(["node", "--test", str(HERE / "world.test.js")], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout[-3000:]
+
+
+def test_title_looks_where_you_look(play):
+    page, source = play()
+    source.event("look_right", hold=1, amplitude=250)
+    page.wait_for_function("Number(document.body.style.getPropertyValue('--gaze')) > .6")
+    page.wait_for_function("Math.abs(document.body.style.getPropertyValue('--gaze')) < .3")
+    source.event("blink", duration=.2, amplitude=250)
+    page.wait_for_selector("body.blink")
+    page.wait_for_timeout(700)
+    assert page.evaluate("mode") == "start"  # one blink does not start the game
+
+
+def test_you_run_where_you_look(play):
+    page, source = play()
+    run(page, source)
+    for side, lane in (("left", -1), ("right", 1)):
+        source.event(f"look_{side}", hold=1.2, amplitude=250)
+        page.wait_for_function(f"world.runner.lane === {lane}")
+        page.wait_for_function("world.runner.lane === 0")
+    source.event("look_left", hold=.8, amplitude=250)
+    page.wait_for_function("world.runner.lane === -1")
+    source.event("look_right", hold=.8, amplitude=250)  # straight from one side to the other
+    page.wait_for_function("world.runner.lane === 1")
+    page.wait_for_function("world.runner.lane === 0 && world.runner.grounded")
+    source.event("blink", duration=.2, amplitude=250)
+    page.wait_for_function("!world.runner.grounded")
+
+
+def test_lessons_then_a_run(play):
+    page, source = play(auto=1)
+    said = page.evaluate("""() => { const said = []; new MutationObserver(() => said.push(document.getElementById('say').textContent))
+      .observe(document.getElementById('say'), { childList: true }); window.said = said; }""")
+    page.wait_for_function("mode === 'learn'")
+    page.wait_for_function("mode === 'run'", timeout=60000)
+    said = page.evaluate("said.filter(Boolean)")
+    assert [s for s in said if s in ("Look left and keep looking", "Now look right", "Blink to jump", "Blink twice to duck")] == \
+        ["Look left and keep looking", "Now look right", "Blink to jump", "Blink twice to duck"]
+    assert page.evaluate("localStorage.getItem('look-out-learned')") == "1"
+
+
+def test_simulated_eyes_can_play(play):
+    """The level is fair: a player with the detector's delays gets far without losing a life."""
+    page, source = play(auto=1)
+    run(page, source)
+    page.wait_for_function("world.time > 45 || world.lives < 3 || mode !== 'run'", timeout=90000)
+    assert page.evaluate("[world.lives, mode]") == [3, "run"]
+    assert page.evaluate("world.carrots") > 20
+
+
+def test_swapped_electrodes_are_found(play):
+    page, source = play(flip=1)
+    for _ in range(2):
+        source.event("look_left", hold=.8, amplitude=250)
+        page.wait_for_timeout(1700)
+    assert page.evaluate("eyes.flip") is False and "swapped" in page.inner_text("#tag")
+    run(page, source)
+    source.event("look_left", hold=1, amplitude=250)
+    page.wait_for_function("world.runner.lane === -1")
+
+
+def test_the_end_and_again(play):
+    page, source = play()
+    run(page, source)
+    page.wait_for_function("mode === 'over'", timeout=60000)  # nobody steers
+    assert page.get_attribute("#one", "aria-label") == str(page.evaluate("Math.floor(world.distance)"))
+    assert "metres" in page.inner_text("#three") and ("ran into" in page.inner_text("#four") or "got you" in page.inner_text("#four"))
+    assert page.evaluate("Number(localStorage.getItem('look-out-best')) === Math.floor(world.distance)")
+    page.wait_for_function("since > 1.1")
+    blink_twice(source)
+    page.wait_for_function("mode === 'run' && world.lives === 3")
+
+
+def test_lost_signal(play):
+    page, source = play()
+    run(page, source)
+    page.evaluate("window.onerror = null")
+    source.stop()
+    page.wait_for_function("mode === 'wait'")
+    assert "No signal" in page.inner_text("#chart")
+
+
+@pytest.mark.parametrize("width,height", [(1280, 720), (390, 844), (844, 390)])
+def test_nothing_overflows(play, width, height):
+    page, _ = play()
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(300)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
+    tag = page.locator("#tag").bounding_box()
+    assert tag["y"] + tag["height"] < page.locator("main").bounding_box()["height"]
