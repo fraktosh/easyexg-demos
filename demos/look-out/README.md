@@ -16,9 +16,13 @@ sneakers, and it looks where you look.
 |---|---|
 | Look left or right, and keep looking | Runs in that lane |
 | Look back to the middle | Runs in the middle |
+| Look to the side of the arrows at a corner | Takes the turn |
 | Blink | Dodges: jumps over an onion, ducks under a mascara wand |
-| Do not blink between the big eye and the big glasses | Eats golden carrots |
+| Do not blink between the big eye and the big glasses | Eats golden carrots, and 15 more at the end |
 | Blink twice on the chart | Starts the game |
+
+You have three lives. Carrots are good for the eyes: a full carrot meter mends an eye, or gives you sunglasses that take
+one hit. Eye drops pull in the carrots of all three lanes for 6 seconds, so your eyes can rest in the middle.
 
 **Signal:** EOG (the electrical field of the eyes), one channel.
 
@@ -61,7 +65,8 @@ it misses one, the runner would stay one lane off. So a second, slower check com
 level that belongs to "middle", and corrects the lane when the two disagree for 0.3 s.
 
 `world.js` holds the rules. It knows how long the detector needs (0.2 s for a look to the left, 0.37 s for a look to the
-right, up to 0.27 s for a blink) and leaves that much room. If you hit something, the world almost stops for up to 0.4 s.
+right, up to 0.27 s for a blink) and leaves that much room. The road is put together from 28 short patterns, so it is
+different every time. If you hit something, the world almost stops for up to 0.4 s.
 When the signal then shows that your eyes had already moved before the hit, you get through.
 
 `stage.js` draws everything with WebGL 2, without libraries or image files. `sound.js` makes the music and the sounds.
@@ -69,3 +74,35 @@ Browsers allow sound only after a click, so switch it on with the button at the 
 
 There is nothing to see at the edges of the screen, because looking there would steer. Everything you need to read is on the
 middle line.
+
+### Options
+
+Add them to the address, for example `index.html?auto=1&seed=3`.
+
+| Option | Meaning |
+|---|---|
+| `auto=1` | The simulated eyes play by themselves |
+| `seed=3` | The same road every time |
+| `flip=1` | Start with left and right swapped |
+| `ws=ws://host:port` | Another address for the signal |
+
+## Known limitations
+
+- Simulated eyes only, so far. How tiring the game is, and how well it follows real eyes, is not known.
+- The steering follows the level of the signal. Strong, steady drift of the electrodes (about 60 µV per second) can look
+  like a glance to the side for a few seconds. Fresh electrodes and a still head help.
+- Looks up and down do nothing. They can disturb the horizontal signal.
+- A natural blink also makes the runner jump. That never costs a life, but it ends a staring stretch.
+- Needs WebGL 2.
+
+## Test
+
+```
+pytest demos/look-out
+```
+
+The tests start Chrome and the simulator, and every look and blink takes the whole way through the signal. `world.test.js`
+checks the rules alone, for example that the road never asks for anything faster than the detector allows. `test_eyes.py`
+scores the steering on 40 minutes of simulated eyes that were not used to tune it. The runner was in the wrong lane for
+0.5% of the time under usual conditions, and for 3.4% with every kind of disturbance switched on. Both numbers leave out the
+0.4 s after each look.

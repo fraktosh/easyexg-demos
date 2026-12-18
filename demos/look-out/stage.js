@@ -350,7 +350,7 @@ void main() {
   const letters = [
     [31, 16, 30, 16, 31], [31, 16, 30, 16, 16], [30, 17, 30, 16, 16], [31, 4, 4, 4, 4],
     [14, 17, 17, 17, 14], [31, 2, 4, 8, 31], [16, 16, 16, 16, 31], [30, 17, 17, 17, 30],
-    [17, 18, 28, 18, 17], [4, 4, 4, 0, 4],
+    [17, 18, 28, 18, 17], [4, 4, 4, 0, 4], [30, 17, 30, 17, 30], [15, 16, 14, 1, 30],
   ];
 
   function letter(rows) {
@@ -496,6 +496,7 @@ void main() {
       this.whip = this.punch = this.wave = this.burst = this.broken = 10;
       this.bend = null;  // the last corner: its side, and where it was
       this.heading = 0;
+      this.best = 0;     // where the best run ended. The page sets it
       this.gold = new Set();
       this.fadingGold = new Set();
       this.breakAt = 0;
@@ -935,6 +936,8 @@ void main() {
       if (to > from) this.surface(from, to);
       this.verges(world.distance, from, to);
       if (this.turn > .92) return;
+      const best = this.best - world.distance;
+      if (this.best && best > from && best < min(to, 62) && this.best >= low && this.best < high) this.record(best);
       this.items(world, low, high);
       this.trailItems(world, low, high);
     }
@@ -961,6 +964,15 @@ void main() {
         }
       }
       this.pop();
+    }
+
+    /** A ribbon across the road, where the best run ended. */
+    record(z) {
+      const m = this.m;
+      for (let side = -1; side <= 1; side += 2) this.part(m.tube, C.paper, side * 4.1, 1.7, z, .2, 3.4, .2, 3);
+      this.part(m.panel, C.carrot, 0, 3.1, z, 8.2, .95, .1, 3.4);
+      const word = [10, 0, 11, 3];  // BEST
+      for (let i = 0; i < 4; i++) this.part(this.glyph[word[i]], C.paper, (i - 1.5) * .72, 3.1, z - .08, .56, .56, 1, 0, 0, 0, 0, 2);
     }
 
     items(world, low, high) {

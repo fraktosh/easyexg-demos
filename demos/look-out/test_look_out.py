@@ -91,6 +91,8 @@ def test_simulated_eyes_can_play(play):
     page.wait_for_function("world.time > 45 || world.lives < 3 || mode !== 'run'", timeout=90000)
     assert page.evaluate("[world.lives, mode]") == [3, "run"]
     assert page.evaluate("world.carrots") > 20
+    assert page.evaluate("stage.bend !== null")  # took at least one corner
+    assert page.evaluate("Number($('meter').firstElementChild.style.getPropertyValue('--full')) === world.meter / world.full")
 
 
 def test_swapped_electrodes_are_found(play):
@@ -114,6 +116,15 @@ def test_the_end_and_again(play):
     page.wait_for_function("since > 1.1")
     blink_twice(source)
     page.wait_for_function("mode === 'run' && world.lives === 3")
+
+
+def test_best_run_is_marked_on_the_road(play):
+    page, source = play()
+    page.evaluate("best = 25")
+    run(page, source)
+    assert page.evaluate("stage.best") == 25
+    page.wait_for_function("document.getElementById('say').textContent === 'Your best run!'")
+    assert page.evaluate("world.distance") < 35
 
 
 def test_lost_signal(play):

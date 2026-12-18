@@ -96,7 +96,7 @@ function write(node, text, sticker) {
 
 const optician = Peeps.into($("optician"), { body: "BlazerBlackTee", hair: "Bun", face: "Smile", accessory: "GlassRoundThick", skin: "#8f5838", shirt: "#fffdf8", ink: "#1c1433", white: "#fffdf8" }, "-10 -70 900 1180");
 
-let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {}, stareFor = 1;
+let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {}, stareFor = 1, beaten = false;
 let lid = 0, blinkAt = -1, checked = false, wrong = 0, looked = null, swapping = false, flip = Exg.query.get("flip") === "1", sayTimer;
 const sound = new LookOutSound();
 try { stage = new LookOutStage($("stage"), { reduced }); } catch { chart("", "", "This browser cannot draw the game", "It needs WebGL 2.", "", "Try a current Chrome, Firefox or Safari"); }
@@ -147,6 +147,7 @@ function checkLook() {
 
 function begin(lessons) {
   world = fresh(lessons); scene = "run"; crashes = {};
+  stage.best = lessons ? 0 : best; beaten = !best;
   sound.event({ type: "start" });
   enter(lessons ? "learn" : "run");
   $("chart").classList.add("up");
@@ -218,6 +219,7 @@ function frame(now) {
   for (const e of world.takeEvents()) if (mode === "run" || mode === "learn") tell(e);
   if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);
   if (mode === "run" || mode === "learn") drawHud();
+  if (mode === "run" && !beaten && world.distance > best) { beaten = true; say("Your best run!", 1.2); sound.event({ type: "stage" }); }
   document.body.classList.toggle("stare", mode === "run" && world.stare !== null);
   if (world.stare !== null) $("timer").style.setProperty("--left", (world.stare / stareFor).toFixed(3));
   const age = now - blinkAt;
@@ -257,7 +259,10 @@ const BLINK = { type: "blink", duration: .2, amplitude: 250 }, BACK = { type: "l
 const LOOK = { ArrowLeft: { type: "look_left", hold: 0, amplitude: 250 }, ArrowRight: { type: "look_right", hold: 0, amplitude: 250 } };
 const simulate = event => fetch(`${control}/event`, { method: "POST", body: JSON.stringify(event) }).catch(() => {});
 const held = new Set();
+let heard = false;
 addEventListener("keydown", e => {
+  // Browsers allow sound only after a key or a click. The first key switches it on, the button switches it off.
+  if (!heard && control && (LOOK[e.key] || e.key === " " || e.key === "ArrowDown") && !e.target.closest?.("button")) { heard = true; hear(true); }
   if (!control || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target.closest?.("button"))) return;
   if (LOOK[e.key]) { held.add(e.key); simulate(LOOK[e.key]); }
   else if (e.key === " " || e.key === "ArrowUp") simulate(BLINK);
@@ -284,7 +289,8 @@ if (stage) Exg.start({
   onSample(i, uV, t) { if (i === 0 && eyes) for (const e of eyes.push(uV, t)) if (!document.hidden) act(e); },
 });
 // Browsers allow sound only after a click, and the eyes cannot click.
-const noise = Exg.el("button", { type: "button", id: "sound", textContent: "Sound on", onclick() { sound.on = !sound.on; noise.textContent = sound.on ? "Sound off" : "Sound on"; } });
+const hear = on => { sound.on = on; noise.textContent = on ? "Sound off" : "Sound on"; };
+const noise = Exg.el("button", { type: "button", id: "sound", textContent: "Sound on", onclick() { heard = true; hear(!sound.on); } });
 document.querySelector(".exg-status")?.after(noise);
 if (stage) requestAnimationFrame(frame);
 </script>

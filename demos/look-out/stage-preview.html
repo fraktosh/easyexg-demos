@@ -22,6 +22,7 @@ if (read("w")) canvas.style.width = read("w") + "px";
 if (read("h")) canvas.style.height = read("h") + "px";
 const stage = new LookOutStage(canvas, { reduced: !!read("reduced") });
 const scene = query.get("scene") || "run";
+stage.best = read("best");
 const lane = read("lane"), stare = query.get("stare"), event = query.get("event");
 const pose = { scene, gaze: read("gaze", lane), lid: read("lid") };
 const runner = {
