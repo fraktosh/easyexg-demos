@@ -495,7 +495,7 @@ void main() {
       this.crash = this.land = this.jump = this.save = 10;
       this.whip = this.punch = this.wave = this.burst = this.broken = 10;
       this.bend = null;  // the last corner: its side, and where it was
-      this.heading = 0;
+      this.heading = this.nudge = 0;
       this.best = 0;     // where the best run ended. The page sets it
       this.gold = new Set();
       this.fadingGold = new Set();
@@ -716,13 +716,13 @@ void main() {
       const wide = 1 + .6 * squash + .145 * duck;
       const tall = 1 - squash - .49 * duck;
       const y = mix(mix(1.193 + bounce - .49 * squash, .455, duck), .728, sit);
-      const lean = this.reduced ? 0 : Math.tanh(r.vx / 12);
+      const lean = this.reduced ? 0 : Math.tanh(r.vx / 12 + this.nudge), x = r.x + this.nudge;
       const roll = .057 * sin(phase) * step - .245 * lean
         + sit * (.16 + .085 * sin(this.clock * 3)) + .34 * sin(21 * this.crash) * max(0, 1 - 2 * this.crash);
       const round = this.camera.round;
-      this.shadow(r.x, 0, round * (1.64 + .35 * duck - .19 * air), 1.26 + duck);
+      this.shadow(x, 0, round * (1.64 + .35 * duck - .19 * air), 1.26 + duck);
       this.actor = 1;
-      this.push(r.x, height, 0, 0, 0, 0, round, 1, 1);
+      this.push(x, height, 0, 0, 0, 0, round, 1, 1);
       this.leg(-1, phase, bounce, duck, air);
       this.leg(1, phase + PI, bounce, duck, air);
       const tremble = this.staring && !this.reduced ? .019 * sin(this.clock * 47) : 0;
@@ -1229,7 +1229,7 @@ void main() {
       const shake = this.reduced ? 0 : max(0, 1 - this.crash / .265);
       p.x = r.x * mix(.06, 1, p.face);
       // On a wide screen the runner stands beside the text.
-      const aside = .375 * p.face * smooth(clamp((this.width / this.height - 1.3) / .4));
+      const aside = (.375 - .035 * this.sit) * p.face * smooth(clamp((this.width / this.height - 1.3) / .4));
       p.dx = aside + .011 * shake * sin(108 * this.crash);
       p.base += shake * .013 * cos(84 * this.crash);
       if (!this.reduced) p.base += .003 * cos(2 * phase) * (1 - p.face);
@@ -1245,7 +1245,11 @@ void main() {
       this.backdrop(world.speed);
       this.part(this.m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
       this.course(world);
-      const yaw = this.look(world, max(-1, min(1, gaze)), dt);
+      gaze = max(-1, min(1, gaze));
+      const yaw = this.look(world, gaze, dt);
+      // A look takes up to 0.4 s to confirm. Lean that way at once, so that the runner seems to follow the eyes.
+      const pull = scene === "run" && world.phase === "run" ? .6 * (gaze - r.lane) : 0;
+      this.nudge = mix(this.nudge, max(-.6, min(.6, pull)), min(1, dt * 16));
       this.runner(r, phase);
       this.effects(world, dt);
 

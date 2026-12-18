@@ -175,7 +175,7 @@ function tell(e) {
   const item = e.id && world.items.find(i => i.id === e.id);
   stage.event(e); sound.event(item ? { ...e, kind: item.kind } : e);
   if (e.type === "lesson") { say(LESSONS[e.name], e.name === "done" ? 2 : 0); if (e.name === "done") localStorage.setItem("look-out-learned", "1"); }
-  if (e.type === "crash" && item) crashes[item.kind] = (crashes[item.kind] || 0) + 1;
+  if (e.type === "crash" && item) { const n = (crashes[item.kind] || 0) + 1; delete crashes[item.kind]; crashes = { [item.kind]: n, ...crashes }; }  // the last one first
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
   if (e.type === "heal") say(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
