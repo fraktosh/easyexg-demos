@@ -149,6 +149,20 @@ def test_title_survives_broken_storage(play):
     assert page.evaluate("[best, JSON.stringify(hinted)]") == [0, "{}"]
 
 
+def test_game_waits_while_the_picture_is_lost(play):
+    page, source = play()
+    run(page, source)
+    page.evaluate("() => { window.gl = stage.gl.getExtension('WEBGL_lose_context'); gl.loseContext(); }")
+    page.wait_for_function("stage.lost")
+    before = page.evaluate("world.distance")
+    page.wait_for_timeout(400)
+    assert page.evaluate("world.distance") == before
+    page.evaluate("gl.restoreContext()")
+    page.wait_for_function("!stage.lost && world.distance > %f" % before)
+    assert page.evaluate("""() => { stage.draw(world, { scene: "run" }, 0); const gl = stage.gl, pixel = new Uint8Array(4);
+      gl.readPixels(gl.drawingBufferWidth / 2, 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return pixel[2] > 100 && gl.getError() === 0; }""")
+
+
 def test_best_run_is_marked_on_the_road(play):
     page, source = play()
     page.evaluate("best = 25")
