@@ -203,4 +203,6 @@ The code is under the [MIT license](LICENSE). The EasyEXG hardware design belong
 
 The people are from [Open Peeps](https://www.openpeeps.com) by Pablo Stanley, in the public domain (CC0). We took the
 drawings from [react-peeps](https://github.com/CeamKrier/react-peeps), which is under the
-[MIT license](demos/shared/peeps.LICENSE.txt).
+[MIT license](demos/shared/peeps.LICENSE.txt). The clasped hands in Arm wrestling are adapted from a drawing by
+[OpenMoji](https://openmoji.org), and [that file](demos/arm-wrestling/hands.js) is under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

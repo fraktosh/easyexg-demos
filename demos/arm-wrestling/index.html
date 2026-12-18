@@ -42,7 +42,7 @@
   <div class="tower one"><div class="bell"></div><div class="scale"><div></div></div><p class="num"><b>0%</b>of own best</p></div>
   <div class="arena">
     <svg viewBox="0 0 900 600" aria-hidden="true">
-      <g id="people"></g>
+      <clipPath id="one-arm"><path d="M-50 0H900V560L700 745 712 900 735 1200H-50Z"/></clipPath><g id="people"></g>
       <path d="M20 500H880L900 600H0Z" fill="var(--wood)"/><path d="M20 500H880" stroke="var(--wood-2)" stroke-width="8"/>
       <g id="pads" fill="#ffd83d" stroke="var(--ink)" stroke-width="4"><rect x="62" y="484" width="150" height="20" rx="9"/><rect x="688" y="484" width="150" height="20" rx="9"/></g>
       <g id="arms"></g>
@@ -53,6 +53,8 @@
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
+<script src="hands.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -83,28 +85,37 @@ class Arm {
 }
 
 // ---- drawing ----------------------------------------------------------
-const SKIN = ["#e3a77f", "#8f5838"], LINE = ["#a8633f", "#55301c"], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-$("#people").innerHTML = [0, 1].map(i => `<g transform="${i ? "translate(900 0) scale(-1 1)" : ""}">
-  <path d="M-10 600V330Q0 232 96 226H150Q214 238 222 330L240 600Z" fill="var(--${i ? "two" : "one"})"/>
-  <g class="head"><path d="M96 176h58v62q-28 22-58 0Z" fill="${LINE[i]}"/><rect x="62" y="58" width="124" height="142" rx="56" fill="${SKIN[i]}"/>
-    <rect class="flush" x="62" y="58" width="124" height="142" rx="56" fill="#d8301c" opacity="0"/>
-    ${i ? `<path d="M56 112Q50 34 126 34t68 62q-36-26-84-20-22 6-26 44Z" fill="#1c1310"/>` : `<path d="M58 104Q60 44 124 42t66 52q-22-20-60-18-46 0-72 28Z" fill="#6b3a1c"/><path d="M100 160q24-18 64-4l-4 12q-30-12-56 2Z" fill="#6b3a1c"/>`}
-    <g fill="#2b1a12"><circle cx="126" cy="122" r="7"/><circle cx="168" cy="122" r="7"/></g>
-    <path class="brow" fill="none" stroke="#2b1a12" stroke-width="7" stroke-linecap="round"/><path class="mouth" fill="#fff" stroke="#2b1a12" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-    <path class="sweat" d="M52 92q-16 24 0 30 16-6 0-30Z" fill="#4aa3d8" opacity="0"/></g></g>`).join("");
-$("#arms").innerHTML = [1, 0].map(i => `<path class="sleeve" stroke="var(--${i ? "two" : "one"})" stroke-width="82" stroke-linecap="round"/><path class="sleeve" stroke="#2b1a12" stroke-opacity=".16" stroke-width="82" stroke-linecap="round"/>
-  <path class="forearm" fill="${SKIN[i]}" stroke="${LINE[i]}" stroke-width="4" stroke-linejoin="round"/>`).join("") + `<g id="hands" stroke-width="4">
-  <rect x="-22" y="-52" width="72" height="84" rx="28" fill="${SKIN[1]}" stroke="${LINE[1]}"/><rect x="-50" y="-46" width="66" height="80" rx="26" fill="${SKIN[0]}" stroke="${LINE[0]}"/>
-  <g fill="${SKIN[1]}" stroke="${LINE[1]}"><rect x="-58" y="-44" width="40" height="19" rx="9"/><rect x="-60" y="-25" width="42" height="19" rx="9"/><rect x="-58" y="-6" width="40" height="19" rx="9"/><rect x="-54" y="13" width="36" height="17" rx="8"/></g>
-  <rect x="-20" y="-66" width="62" height="24" rx="12" fill="${SKIN[0]}" stroke="${LINE[0]}" transform="rotate(14)"/></g>`;
-const ELBOW = [[378, 492], [522, 492]], SHOULDER = [[128, 300], [772, 300]], people = $$("#people > g"), forearms = $$(".forearm").reverse(), shown = [0, 0];
-$$(".sleeve").forEach((s, k) => { const i = k < 2 ? 1 : 0; s.setAttribute("d", `M${SHOULDER[i]}L${ELBOW[i]}`); if (k % 2) s.setAttribute("stroke-opacity", 0.12); });
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches, INK = "#2b1a12", SKIN = ["#e3a77f", "#8f5838"], SHIRT = ["#c0331c", "#12607a"];
+const CAST = [{ hair: "Short", beard: "Handlebars" }, { hair: "FlatTop" }];
+const FACES = [[0.12, "Smile"], [0.4, "Serious"], [0.7, "Angry"], [0.9, "VeryAngry"], [Infinity, "Rage"]]; // more effort, worse face
+const ELBOW = [[306, 492], [594, 492]], SIZE = 2.2, shown = [0, 0];
+const peeps = CAST.map((look, i) => {
+  const peep = Peeps.make({ ...look, body: "Shirt", skin: `var(--skin${i})`, shirt: SHIRT[i], ink: INK });
+  peep.node.setAttribute("transform", `${i ? "translate(900 0) scale(-1 1) " : ""}translate(-14 42) scale(.4)`);
+  peep.part("body").setAttribute("clip-path", "url(#one-arm)"); // the other arm is drawn below, because it moves
+  peep.part("head").insertAdjacentHTML("beforeend", '<path class="sweat" d="M226 118q-46 70 0 88 46-18 0-88Z" fill="#4aa3d8" stroke="#2b1a12" stroke-width="10" opacity="0"/>');
+  $("#people").append(peep.node);
+  return Object.assign(peep, { changed: 0 });
+});
+// The upper arms do not move. Player 2's arm is player 1's in the mirror.
+$("#arms").innerHTML = [1, 0].map(i => `<g transform="${i ? "translate(900 0) scale(-1 1)" : ""}" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 383L292 470" stroke="${INK}" stroke-width="74"/><path d="M300 383L292 470" stroke="var(--skin${i})" stroke-width="62"/>
+    <path d="M232 262C284 276 326 322 359 384L285 440 244 372Z" fill="${SHIRT[i]}"/><path d="M226 261C282 274 326 322 359 384L285 440 268 408" stroke="${INK}" stroke-width="6"/></g>
+  <path class="forearm" fill="var(--skin${i})" stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`).join("") + `<g id="hands">
+  ${HANDS.skin.map((shapes, i) => shapes.map(d => `<path d="${d}" fill="var(--skin${i})"/>`).join("")).join("")}
+  <g fill="none" stroke="${INK}" stroke-width="${6 / SIZE}" stroke-linecap="round" stroke-linejoin="round">${HANDS.lines.map(d => `<path d="${d}"/>`).join("")}</g></g>`;
+const forearms = $$(".forearm").reverse();
 
-function forearm([ex, ey], [hx, hy], effort) {
-  const length = Math.hypot(hx - ex, hy - ey), ux = (hx - ex) / length, uy = (hy - ey) / length;
-  const at = (along, side) => `${(ex + ux * along * length - uy * side).toFixed(1)} ${(ey + uy * along * length + ux * side).toFixed(1)}`;
-  const bulge = 44 + 24 * effort;
-  return `M${at(-0.06, -30)}C${at(0.12, -bulge)} ${at(0.42, -bulge)} ${at(0.92, -23)}L${at(0.92, 23)}C${at(0.42, bulge)} ${at(0.12, bulge)} ${at(-0.06, 30)}Q${at(-0.16, 0)} ${at(-0.06, -30)}Z`;
+// From the elbow to the two points where the hand begins. The wrist end has no line, so arm and hand are one shape.
+function forearm(i, hand, angle, effort) {
+  const [ex, ey] = ELBOW[i], side = i ? 1 : -1, sin = Math.sin(angle), cos = Math.cos(angle);
+  const turn = ([x, y]) => [x * cos - y * sin, x * sin + y * cos], way = turn(HANDS.wrist[i][2]);
+  const [outer, inner] = HANDS.wrist[i].map(p => turn(p).map((v, k) => hand[k] + v * SIZE));
+  const mx = (outer[0] + inner[0]) / 2, my = (outer[1] + inner[1]) / 2, length = Math.hypot(mx - ex, my - ey), ux = (mx - ex) / length, uy = (my - ey) / length;
+  const at = (along, out, [x, y] = [ex, ey]) => `${(x + ux * along * length - uy * out * side).toFixed(1)} ${(y + uy * along * length + ux * out * side).toFixed(1)}`;
+  const bulge = 42 + 22 * effort;
+  const bend = `${(outer[0] + 34 * way[0]).toFixed(1)} ${(outer[1] + 34 * way[1]).toFixed(1)}`; // leaves the hand in the hand's own direction
+  return `M${at(0, 0, outer)}C${bend} ${at(0.36, bulge)} ${at(0.16, bulge - 4)}C${at(0.04, bulge - 8)} ${at(-0.1, 30)} ${at(-0.11, 0)}C${at(-0.1, -30)} ${at(0.04, 8 - bulge)} ${at(0.16, 4 - bulge)}C${at(0.36, -bulge)} ${at(-0.3, -5, inner)} ${at(0, 0, inner)}`;
 }
 
 function draw(ms) {
@@ -115,18 +126,17 @@ function draw(ms) {
     towers[i].querySelector(".scale div").style.transform = `scaleY(${e.toFixed(3)})`;
     towers[i].querySelector("b").textContent = `${percent}%`;
     towers[i].classList.toggle("full", percent >= 95);
-    const person = people[i], set = (part, name, value) => person.querySelector(part).setAttribute(name, value);
-    set(".flush", "opacity", (0.42 * e).toFixed(2));
-    set(".sweat", "opacity", e > 0.75 ? 1 : 0);
-    set(".brow", "d", loser === i ? "M112 106l24-9M182 106l-24-9" : `M112 ${102 - 4 * e}L138 ${102 + 9 * e}M184 ${102 - 4 * e}L158 ${102 + 9 * e}`);
-    set(".mouth", "d", loser === i ? "M130 182q18-18 36 0" : loser !== null ? "M124 164h46q-6 26-23 26t-23-26Z" : e > 0.35 ? "M124 166h46v18h-46ZM139 166v18M155 166v18" : "M130 174h34");
-    set(".head", "transform", `rotate(${(8 * e).toFixed(1)} 124 230)`);
+    const peep = peeps[i], mood = loser === i ? "Solemn" : loser !== null ? "SmileTeeth" : FACES.find(f => e < f[0])[1];
+    if (mood !== peep.node.dataset.face && ms - peep.changed > 220) { peep.face(mood); peep.changed = ms; }
+    document.body.style.setProperty(`--skin${i}`, `color-mix(in srgb, #d8301c ${5 * Math.round(8 * e)}%, ${SKIN[i]})`);
+    peep.part("head").setAttribute("transform", `rotate(${(8 * e).toFixed(1)} 430 520)`);
+    peep.node.querySelector(".sweat").setAttribute("opacity", e > 0.75 ? 1 : 0);
   });
   const strain = still || state !== "wrestling" ? 0 : 2.6 * Math.min(shown[0], shown[1]);
   const angle = lead * 1.38 + Math.sin(ms / 23) * strain * 0.005, shake = Math.sin(ms / 17) * strain;
-  const hand = [450 + 318 * Math.sin(angle) + shake, 492 - 318 * Math.cos(angle)];
-  forearms.forEach((f, i) => f.setAttribute("d", forearm(ELBOW[i], hand, shown[i])));
-  $("#hands").setAttribute("transform", `translate(${hand[0].toFixed(1)} ${hand[1].toFixed(1)}) rotate(${(angle * 57.3).toFixed(1)})`);
+  const hand = [450 + 280 * Math.sin(angle) + shake, 492 - 250 * Math.cos(angle)], tilt = 0.6 * angle; // the hands turn less than the arms, so no wrist bends far
+  forearms.forEach((f, i) => f.setAttribute("d", forearm(i, hand, tilt, shown[i])));
+  $("#hands").setAttribute("transform", `translate(${hand[0].toFixed(1)} ${hand[1].toFixed(1)}) rotate(${(tilt * 57.3).toFixed(1)}) scale(${SIZE})`);
   if (state === "wrestling") $("#clock").textContent = `${Math.max(0, now - match.start).toFixed(1)} s`;
   document.body.dataset.lead = lead.toFixed(2);
   requestAnimationFrame(draw);
