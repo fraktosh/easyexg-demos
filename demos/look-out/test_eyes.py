@@ -65,7 +65,8 @@ def test_timing_gaze_and_flip():
     # What was learned about the size of the looks may stay. The events have to be the same.
     for options in (dict(flip=True), dict(gap=True)):
         again = detect(-x if "flip" in options else x, fs, **options)
-        assert [r["events"] for r in again] == [r["events"] for r in normal]
+        # A gap during a look also sends the runner back to the middle, at n = 0.
+        assert [[e for e in r["events"] if e["n"]] for r in again] == [r["events"] for r in normal]
     for result in normal:
         events = result["events"]
         assert [e.get("lane", e["type"]) for e in events] == [-1, "blink", 1, 0, "blink", "blink", "double_blink"]
