@@ -49,6 +49,7 @@ def test_title_looks_where_you_look(play):
     source.event("look_right", hold=1, amplitude=250)
     page.wait_for_function("Number(document.body.style.getPropertyValue('--gaze')) > .6")
     page.wait_for_function("Math.abs(document.body.style.getPropertyValue('--gaze')) < .3")
+    page.wait_for_function("eyes.lane === 0 && !eyes.detector.sign")  # the look back is confirmed
     source.event("blink", duration=.2, amplitude=250)
     page.wait_for_selector("body.blink")
     page.wait_for_timeout(700)
@@ -78,8 +79,8 @@ def test_lessons_then_a_run(play):
     page.wait_for_function("mode === 'learn'")
     page.wait_for_function("mode === 'run'", timeout=60000)
     said = page.evaluate("said.filter(Boolean)")
-    assert [s for s in said if s in ("Look left and keep looking", "Now look right", "Blink to jump", "Blink twice to duck")] == \
-        ["Look left and keep looking", "Now look right", "Blink to jump", "Blink twice to duck"]
+    assert [s for s in said if s in ("Look left and keep looking", "Now look right", "Blink to jump", "Blink to duck")] == \
+        ["Look left and keep looking", "Now look right", "Blink to jump", "Blink to duck"]
     assert page.evaluate("localStorage.getItem('look-out-learned')") == "1"
 
 

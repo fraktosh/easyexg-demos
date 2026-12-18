@@ -1,42 +1,56 @@
 "use strict";
 const LookOutStage = (() => {
-  const paint = {
-    sky: "#b3a1f7", road: "#8f7ae6", seam: "#a08cf0", ground: "#6f58cc", ink: "#1c1433",
-    paper: "#fffdf8", iris: "#19a7a0", lid: "#f3a58a", nerve: "#ff8fa3", red: "#ff4f6d",
-    carrot: "#ff7a1a", leaf: "#1f9d63", onion: "#f6b93b", stripe: "#e0902a", drops: "#37c3e6",
-    sign: "#ffe14d", shadow: "#6552bd", hill: "#927ce0", bush: "#6351ac", petal: "#d6c6ff",
-    cloud: "#d8ceff", glint: "#ffffff", lens: "#393055",
-  };
-  for (const key in paint) {
-    const n = parseInt(paint[key].slice(1), 16);
-    paint[key] = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  function rgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
-  const C = paint, PI = Math.PI, TAU = 2 * PI;
+
+  const C = {
+    ink: "#1c1433", paper: "#fffdf8", iris: "#19a7a0", lid: "#f3a58a", red: "#ff4f6d",
+    carrot: "#ff7a1a", gold: "#ffd23c", leaf: "#1f9d63", onion: "#f6b93b", stripe: "#e0902a",
+    drops: "#37c3e6", sign: "#ffe14d", glint: "#ffffff", lens: "#393055",
+  };
+  const worlds = [
+    { sky: "#b3a1f7", road: "#8f7ae6", seam: "#a08cf0", ground: "#6f58cc",
+      shadow: "#6552bd", hill: "#927ce0", bush: "#6351ac", petal: "#d6c6ff", cloud: "#d8ceff" },
+    { sky: "#ff9e8f", road: "#c4587c", seam: "#d97592", ground: "#8f3a66",
+      shadow: "#8b375d", hill: "#bd5478", bush: "#74305c", petal: "#ffbea4", cloud: "#ffcfaa" },
+    { sky: "#25306b", road: "#4453a8", seam: "#5d6cc4", ground: "#1a2350",
+      shadow: "#293577", hill: "#343f82", bush: "#303c79", petal: "#a8acf5", cloud: "#394680" },
+  ];
+  for (const palette of [C, ...worlds]) {
+    for (const key in palette) palette[key] = rgb(palette[key]);
+  }
+  const PI = Math.PI, TAU = 2 * PI;
   const { sin, cos, sqrt, min, max, abs } = Math;
   const clamp = x => min(1, max(0, x));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = t => t * t * (3 - 2 * t);
   const angle = scene => scene === "front" ? PI : scene === "over" ? PI - .48 : 0;
-  const D = 34, crest = 38, compression = .009;
-  const horizon = 39, fall = .007;
+  const D = 30, crest = 34, compression = .009;
+  const horizon = 49, fall = .016;
 
   function camera(out, aspect, turn, sit) {
-    const portrait = clamp((1.55 - aspect) / 1.1);
+    const portrait = smooth(clamp((1.45 - aspect) / .85));
     const face = smooth(clamp(turn / 2.5));
-    const scale = mix(min(.222, aspect * mix(.124, .112, portrait)), min(.214 + .025 * sit, .335 * aspect), face);
-    const pitch = mix(.247 + .23 * portrait, .125 + .04 * sit, face);
+    const lane = mix(.125, .116, portrait);
+    const scale = mix(min(.132, aspect * lane), min(.214 + .025 * sit, .335 * aspect), face);
+    const pitch = mix(.45, .125 + .04 * sit, face);
     const c = cos(pitch), s = sin(pitch);
     const bend = s / (2 * c * crest + crest * crest / D);
     const drop = bend * crest * crest;
     const rise = (s * crest - c * drop) / (1 + (c * crest + s * drop) / D);
-    const stretch = mix((.54 - .04 * portrait) / (scale * rise), 1, face);
+    const base = .9 - .063 * portrait;
+    const stretch = mix((base - .27) / (scale * rise), 1, face);
     out.s = s;
     out.c = c;
     out.bend = bend;
     out.stretch = stretch;
-    out.fx = scale / aspect;
+    // Keep the lanes spread across a wide screen and the runner round.
+    out.fx = mix(lane, scale / aspect, face);
+    out.round = scale / (aspect * out.fx);
     out.fy = scale;
-    out.base = mix(.89 - .07 * portrait, .91 - .04 * sit, face);
+    out.base = mix(base, .91 - .04 * sit, face);
     out.right = cos(turn);
     out.side = sin(turn);
     out.face = face;
@@ -45,12 +59,18 @@ const LookOutStage = (() => {
 
   function project(x, y, z, aspect, scene = "run") {
     const p = camera({}, aspect, angle(scene), +(scene === "over"));
+    return screen(p, x, y, z, {});
+  }
+
+  function screen(p, x, y, z, out) {
     const across = p.right * x - p.side * z;
     const ahead = p.side * x + p.right * z;
     const t = ahead / (1 + compression * max(0, ahead));
     const h = y - p.stretch * p.bend * t * t - fall * max(0, ahead - horizon) ** 2;
     const w = 1 + (p.c * t - p.s * h / p.stretch) / D;
-    return { x: .5 + p.fx * across / w, y: p.base - p.fy * (p.c * h + p.s * p.stretch * t) / w };
+    out.x = .5 + p.fx * across / w;
+    out.y = p.base - p.fy * (p.c * h + p.s * p.stretch * t) / w;
+    return out;
   }
 
   // The road points along +z, so the visible faces wind clockwise.
@@ -87,7 +107,8 @@ void main() {
   pos.x -= orbit.z;
   mat2 yaw = mat2(orbit.x, orbit.y, -orbit.y, orbit.x);
   vec2 road = style.y == 4. ? vec2(pos.x + orbit.z, pos.z) : yaw * pos.xz;
-  float t = road.y / (1. + ${compression} * max(road.y, 0.));
+  float squeeze = 1. + ${compression} * max(road.y, 0.);
+  float t = road.y / squeeze;
   float beyond = max(0., road.y - ${horizon}.0);
   float h = pos.y - view.z * view.w * t * t - ${fall} * beyond * beyond;
   float depth = view.x * t - view.y * h / view.z;
@@ -102,12 +123,14 @@ void main() {
     n = mat3(normalize(adj[0]), normalize(adj[1]), normalize(adj[2])) * smoothNormal;
   }
   n.xz = yaw * n.xz;
-  n.z /= view.z;
+  // Follow the local slope of the curved road, including at the crest.
+  n.z = (n.z + 2. * ${fall} * beyond * n.y) * squeeze * squeeze / view.z + 2. * view.w * t * n.y;
   n.yz = mat2(view.x, -view.y, view.y, view.x) * n.yz;
   lightNormal = normalize(n);
   if (hull) {
     vec2 dir = n.xy - (xy / max(.1, w) - lens.zw) / lens.xy * n.z / (${D}.0 * view.z);
-    float width = max(1.5, paint.a / max(1., w));
+    dir.x *= lens.y * pixel.x / (lens.x * pixel.y);
+    float width = max(1.35, paint.a / max(1., w));
     gl_Position.xy += pixel * w * width * dir / max(length(dir), .000001);
     gl_Position.z += .00004 * w;
   }
@@ -115,7 +138,7 @@ void main() {
   color = paint.rgb;
   surface = style;
   float distanceZ = style.y == 2. || style.y == 4. ? road.y : dot(orbit.yx, center.xz - vec2(orbit.z, 0.));
-  fog = smoothstep(38., 62., distanceZ);
+  fog = smoothstep(34., 57., distanceZ);
 }`;
 
   const fragment = `#version 300 es
@@ -128,22 +151,41 @@ flat in vec2 surface;
 uniform bool hull;
 uniform vec3 ink, sky, cyan, iris, lidColor, white, stripe;
 uniform vec3 effect;
-uniform vec2 eye;
+uniform vec3 eye, band;
+uniform vec2 look;
+uniform float wave;
 out vec4 result;
 
 vec3 eyeball() {
   vec3 p = normalize(local);
+  if (p.y > .405 && p.y < .709) {
+    if (p.y < .444 || p.y > .675) return ink;
+    return p.y > .604 && p.y < .636 ? mix(band, white, .62) : band;
+  }
+  // The band stays tied at the back as the iris turns.
+  bool back = p.z < -.43 && p.y < -.25;
+  vec2 cheek = p.xy;
+  p.xz = mat2(look.x, look.y, -look.y, look.x) * p.xz;
+  if (p.z < .54) {
+    if (back) {
+      float x = abs(cheek.x);
+      float y = cheek.y + .37 + .09 * sign(cheek.x) + .12 * sin(7. * x);
+      if (x > .27 && x < .56 && abs(y) < .016 ||
+          x > .38 && x < .49 && abs(y + 1.06 * (x - .38)) < .012) return vec3(.95,.35,.34);
+    }
+    return color;
+  }
   float edge = 1.1 - 2.2 * eye.x - .18 * p.x * p.x;
   if (eye.x > .92 && abs(p.y + .23 - .24 * p.x * p.x) < .033) return ink;
   if (p.y > edge) return p.y < edge + .055 ? ink : lidColor;
-  if (p.z < .69) return color;
+  if (p.z < .69 - .066 * eye.z) return color;
   if (eye.y > .5) {
     float r = length(p.xy);
     float a = atan(p.y, p.x);
     return r < .67 && (r < .08 || cos(a - 22. * r) > .12) ? ink : color;
   }
   if (distance(p.xy, vec2(.185,.22)) < .128 || distance(p.xy, vec2(-.15,-.09)) < .057) return white;
-  if (p.z < .747 || p.z > .922) return ink;
+  if (p.z < .747 - .066 * eye.z || p.z > .922 + .031 * eye.z) return ink;
   return iris;
 }
 
@@ -154,6 +196,9 @@ void main() {
     if (surface.y == 1.) rgb = eyeball();
     if (surface.y == 3. && cos(10. * atan(local.x, local.z)) < -.74) rgb = stripe;
     if (dot(normalize(lightNormal), vec3(-.48,.73,-.49)) < .045) rgb *= .82;
+  }
+  if (surface.y == 2. && wave > -5.) {
+    rgb = mix(rgb, white, .18 * (1. - smoothstep(0., 3.6, abs(local.z - wave))));
   }
   rgb = mix(rgb, sky, fog);
   rgb = mix(rgb, cyan, effect.x);
@@ -304,6 +349,7 @@ void main() {
   const letters = [
     [31, 16, 30, 16, 31], [31, 16, 30, 16, 16], [30, 17, 30, 16, 16], [31, 4, 4, 4, 4],
     [14, 17, 17, 17, 14], [31, 2, 4, 8, 31], [16, 16, 16, 16, 31], [30, 17, 17, 17, 30],
+    [17, 18, 28, 18, 17], [4, 4, 4, 0, 4],
   ];
 
   function letter(rows) {
@@ -321,6 +367,24 @@ void main() {
           m.quad(a, a + 1, a + 3, a + 2);
         }
         j++;
+      }
+    }
+    return m;
+  }
+
+  // A notched strip of cloth. The two sides curl in opposite directions.
+  function ribbon(side) {
+    const m = new Mesh();
+    for (let i = 0; i <= 12; i++) {
+      for (let j = 0; j < 3; j++) {
+        const t = i / 12 - (i === 12 && j === 1 ? .12 : 0);
+        const y = .066 * sin(7 * t) + (j - 1) * (.061 + .045 * t);
+        m.point(side * t, y, -.06 * sin(4 * t), 0, 0, -1);
+        const k = i * 3 + j;
+        if (i && j) {
+          m.quad(k - 4, k - 3, k, k - 1);
+          m.quad(k - 1, k, k - 3, k - 4);
+        }
       }
     }
     return m;
@@ -372,13 +436,15 @@ void main() {
     const tube = [[-.5, 0], [-.5, .45], [-.46, .5], [.46, .5], [.5, .45], [.5, 0]];
     return {
       road: new Batch(strip(8), 1), strip: new Batch(strip(), 8), blob: new Batch(disc(28), 384),
-      bud: new Batch(sphere(10), 768), ball: new Batch(sphere(16), 640), globe: new Batch(sphere(56), 2),
+      bud: new Batch(sphere(10), 768), ball: new Batch(sphere(16), 640), globe: new Batch(sphere(56), 8),
       box: new Batch(rounded(0), 512), panel: new Batch(rounded(.105), 384),
       tube: new Batch(lathe(tube, 16), 768), hoop: new Batch(ring(48, .033), 12),
       carrot: new Batch(lathe([[-.5, 0], [-.47, .09], [.31, .5], [.43, .48], [.5, .32], [.5, 0]], 16), 128),
       onion: new Batch(lathe([[-.5, 0], [-.47, .25], [-.37, .41], [-.2, .49], [0, .5],
         [.15, .45], [.31, .26], [.42, .1], [.5, .055], [.5, 0]], 32), 64),
-      star: new Batch(disc(10, true), 64),
+      mound: new Batch(sphere(36), 96),
+      left: new Batch(ribbon(-1), 2), right: new Batch(ribbon(1), 2),
+      star: new Batch(disc(10, true), 64), arrow: new Batch(disc(3), 12),
     };
   }
 
@@ -418,10 +484,21 @@ void main() {
       this.stack[0].set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
       this.level = this.actor = 0;
       this.camera = {};
+      this.palette = {};
+      for (const key in worlds[0]) this.palette[key] = worlds[0][key].slice();
+      this.sky = "#b3a1f7";
+      this.theme = -1;
+      this.night = this.calm = 0;
       this.clock = this.motion = this.turn = this.sit = 0;
       this.scene = "";
       this.crash = this.land = this.jump = this.save = 10;
-      this.crumbs = new Float64Array(32 * 4);
+      this.whip = this.punch = this.wave = this.burst = this.broken = 10;
+      this.gold = new Set();
+      this.fadingGold = new Set();
+      this.breakAt = 0;
+      this.crumbs = new Float64Array(16 * 5);
+      this.trail = Array.from({ length: 128 }, () => ({}));
+      this.visible = new WeakSet();
       this.next = 0;
       this.lost = false;
       canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
@@ -433,19 +510,19 @@ void main() {
     setup() {
       const gl = this.gl;
       this.solid = program(gl, vertex, fragment);
-      this.sky = program(gl, skyVertex, skyFragment);
+      this.background = program(gl, skyVertex, skyFragment);
       for (const b of this.batches) b.setup(gl);
       this.clouds.setup(gl);
       this.lines.setup(gl);
       gl.frontFace(gl.CW);
       gl.enable(gl.DEPTH_TEST);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(this.sky.handle);
-      gl.uniform3fv(this.sky.cyan, C.drops);
+      gl.useProgram(this.background.handle);
+      gl.uniform3fv(this.background.cyan, C.drops);
       gl.useProgram(this.solid.handle);
       gl.uniform3fv(this.solid.ink, C.ink);
-      gl.uniform3fv(this.solid.sky, C.sky);
       gl.uniform3fv(this.solid.cyan, C.drops);
+      gl.uniform3fv(this.solid.band, C.carrot);
       gl.uniform3fv(this.solid.iris, C.iris);
       gl.uniform3fv(this.solid.lidColor, C.lid);
       gl.uniform3fv(this.solid.stripe, C.stripe);
@@ -464,19 +541,30 @@ void main() {
     }
 
     event(e) {
+      if (e.type === "stare" && e.state === "broken") {
+        this.fadingGold = this.gold;
+        this.gold = new Set();
+        this.broken = this.reduced ? 10 : 0;
+        this.breakAt = this.lastDistance || 0;
+      }
+      if (this.reduced) return;
       switch (e.type) {
+        case "near": this.whip = 0; break;
+        case "stare": if (e.state === "held") this.burst = 0; break;
+        case "stage": this.wave = 0; break;
         case "land": this.land = 0; break;
         case "jump": this.jump = 0; break;
         case "crash": this.crash = 0; break;
-        case "shield":
-        case "saved": this.save = 0; break;
+        case "shield": this.save = 0; break;
+        case "saved": this.save = this.punch = 0; break;
         case "carrot": {
           const i = this.next;
           this.crumbs[i] = .42;
           this.crumbs[i + 1] = e.x;
           this.crumbs[i + 2] = e.y;
           this.crumbs[i + 3] = e.z;
-          this.next = (i + 4) % this.crumbs.length;
+          this.crumbs[i + 4] = +(this.gold.has(e.id) || e.kind === "gold");
+          this.next = (i + 5) % this.crumbs.length;
           break;
         }
       }
@@ -510,7 +598,7 @@ void main() {
     }
 
     shadow(x, z, w, d) {
-      this.part(this.m.blob, C.shadow, x, .012, z, w, d, 1, 0, 0, 0, PI / 2, 2);
+      this.part(this.m.blob, this.palette.shadow, x, .012, z, w, d, 1, 0, 0, 0, PI / 2, 2);
     }
 
     glasses(worn) {
@@ -538,15 +626,15 @@ void main() {
       const hip = mix(.68 + bounce, .39, slide);
       const ankleY = mix(.157 + .28 * lift + .025 * abs(wave), side > 0 ? .36 : .22, air);
       const ankleZ = mix(.405 * wave, side > 0 ? .38 : -.5, air);
-      const x = side * mix(.262, .355, slide);
-      const y = mix(ankleY, .155, slide), z = mix(ankleZ, .79 + .1 * side, slide);
+      const x = side * mix(.262, mix(.837, .355, sit), slide);
+      const y = mix(ankleY, .192, slide), z = mix(ankleZ, mix(.25, .79, sit) + .1 * side, slide);
       const kneeY = (hip + y) / 2 + .12 * wave * (1 - slide) + .16 * air;
       const kneeZ = (z + .03) / 2 + mix(.14 + .13 * lift, .045, slide);
       this.rod(C.ink, x, hip, 0, x, kneeY, kneeZ, .107, 1.9);
       this.part(m.ball, C.ink, x, kneeY, kneeZ, .14, .14, .14);
       this.rod(C.ink, x, kneeY, kneeZ, x, y, z, .107, 1.9);
       const toe = mix(lift * .86 - .19 * wave, side > 0 ? -.41 : .65, air);
-      this.push(x, y, z, .05 * side, .15 * side, mix(toe, -.81, slide));
+      this.push(x, y, z, .05 * side, (.15 + .46 * duck) * side, mix(toe, -.81, slide));
       this.part(m.tube, C.paper, 0, .11, 0, .19, .19, .19, 2.1);
       this.part(m.tube, C.red, 0, .15, 0, .2, .04, .2);
       this.part(m.ball, C.red, 0, -.008, .064, .348, .27, .54, 3.6);
@@ -557,40 +645,79 @@ void main() {
       this.pop();
     }
 
-    tail(phase, duck) {
-      let x = 0, y = -.04, z = -.6;
-      for (let i = 1; i <= 10; i++) {
-        const t = i / 10, a = phase - 4.5 * t;
-        const u = t * (.25 * sin(a) + .35);
-        const v = -.04 + .35 * sin(t * 4.36) + .175 * t * sin(phase * 2 - 5 * t) + duck * t * .34;
-        const w = -.6 - t * 1.08, size = .188 - .059 * t;
-        this.rod(C.nerve, x, y, z, u, v, w, size, 2.8);
-        this.part(this.m.ball, C.nerve, u, v, w, size, size, size, 2.8);
-        x = u; y = v; z = w;
+    headband(r, phase, duck) {
+      const m = this.m, still = this.reduced;
+      const whip = max(0, 1 - this.whip * 3.5);
+      const drift = still ? 0 : .37 * Math.tanh(r.vx / 14);
+      const lift = still ? 0 : -.036 * max(-10, r.vy);
+      this.push(0, .39, -.636);
+      for (const side of [-1, 1]) {
+        const cloth = side < 0 ? m.left : m.right;
+        const flutter = still ? 0 : (.13 + .33 * whip) * sin(phase * 1.43 + side);
+        const roll = side * (lift + flutter + .23 * duck - .14 + .14 * side);
+        const yaw = side * .65 + drift;
+        this.push(0, 0, 0, roll, yaw, 0, .82 + .11 * side, 1, 1);
+        this.part(cloth, C.ink, 0, -.008, .027, 1.045, 1.34, 1);
+        this.part(cloth, C.carrot, 0, 0, 0, 1, 1, 1);
+        this.pop();
       }
-      this.part(this.m.ball, C.nerve, x, y, z, .213, .197, .19, 3);
+      this.part(m.ball, C.carrot, 0, 0, -.029, .319, .265, .238, 2.9, -.31);
+      this.pop();
     }
 
-    runner(r, gaze, phase) {
+    look(world, gaze, dt) {
+      const r = world.runner, face = this.camera.face;
+      const side = r.lane;
+      if (side !== this.lane) {
+        this.lane = side;
+        this.steered = 0;
+      }
+      this.steered += dt;
+      const overshoot = this.reduced ? 0 : .147 * sin(PI * clamp(this.steered / .26));
+      const target = side ? 1.91 * side + .12 * gaze + side * overshoot : 2 * gaze;
+      let yaw = mix(target, -1.31 * gaze, face);
+      const straight = !this.reduced && this.scene === "run" && world.phase === "run" &&
+        world.stare == null && !side && abs(gaze) < .2 && !r.duck && r.grounded;
+      if (straight && world.time >= this.nextPeek) {
+        const clear = !world.items.some(i => (i.kind === "chart" || i.kind === "onion" || i.kind === "mascara")
+          && i.z + i.length >= world.distance && i.z < world.distance + 2 * world.speed);
+        if (clear) {
+          if (this.peek < 0) this.peek = world.time;
+          const t = world.time - this.peek;
+          yaw = mix(yaw, this.shoulder * 2.72, smooth(clamp(min(t, .72 - t) / .23)));
+          if (t < .72) return yaw;
+        }
+      }
+      if (this.peek >= 0) {
+        this.nextPeek = this.peek + 9;
+        this.peek = -1;
+        this.shoulder *= -1;
+      }
+      return yaw;
+    }
+
+    runner(r, phase) {
       const sit = this.sit, duck = clamp(r.duck) * (1 - sit), height = r.y * (1 - sit);
       const air = clamp(height * 3), step = 1 - max(air, duck, sit);
-      const bounce = .086 * sin(phase) ** 2 * step;
+      const bounce = .072 * sin(phase) ** 2 * step;
       const land = max(0, 1 - this.land * 5), jump = max(0, 1 - this.jump * 5);
-      const squash = .17 * land - .115 * jump - .055 * air;
+      const squash = (.19 * land - .115 * jump - .055 * air) * (1 - duck);
       const wide = 1 + .6 * squash + .145 * duck;
       const tall = 1 - squash - .49 * duck;
       const y = mix(mix(1.193 + bounce - .49 * squash, .455, duck), .728, sit);
-      const roll = .057 * sin(phase) * step - .13 * clamp(abs(r.vx) / 16) * Math.sign(r.vx)
+      const lean = this.reduced ? 0 : Math.tanh(r.vx / 12);
+      const roll = .057 * sin(phase) * step - .245 * lean
         + sit * (.16 + .085 * sin(this.clock * 3)) + .34 * sin(21 * this.crash) * max(0, 1 - 2 * this.crash);
-      this.shadow(r.x, 0, 1.64 + .35 * duck - .19 * air, 1.26 + duck);
+      const round = this.camera.round;
+      this.shadow(r.x, 0, round * (1.64 + .35 * duck - .19 * air), 1.26 + duck);
       this.actor = 1;
-      this.push(r.x, height, 0);
+      this.push(r.x, height, 0, 0, 0, 0, round, 1, 1);
       this.leg(-1, phase, bounce, duck, air);
       this.leg(1, phase + PI, bounce, duck, air);
-      this.push(0, y, -.09 * duck, roll, 0, 0, wide, tall, 1);
-      this.tail(phase, duck);
-      const look = gaze * (1 - sit) * (1 - 2 * this.camera.face);
-      this.part(this.m.globe, C.paper, 0, 0, 0, 1.474, 1.474, 1.474, 4.6, 0, 1.31 * look, -.13, 1);
+      const tremble = this.staring && !this.reduced ? .019 * sin(this.clock * 47) : 0;
+      this.push(.133 * lean + tremble, y, -.09 * duck, roll + tremble, 0, 0, wide, tall, 1);
+      this.headband(r, phase, duck);
+      this.part(this.m.globe, C.paper, 0, 0, 0, 1.474, 1.474, 1.474, 3.7, 0, 0, 0, 1);
       if (r.shield) {
         this.push(0, .026, .776);
         this.glasses(true);
@@ -609,7 +736,7 @@ void main() {
         if (at <= -.95 || at > 62) continue;
         const h = clamp((at + .95) / .84);
         this.shadow(x, at, 2.25, .83);
-        this.push(x, 0, at, 0, 0, 0, 1, h, 1);
+        this.push(x, 0, at, 0, 0, 0, mix(.55, 1, this.camera.round), h, 1);
         for (let side = -1; side <= 1; side += 2) {
           const foot = side * .724;
           this.part(m.tube, C.red, foot, .426, 0, .162, .84, .162, 3.1);
@@ -632,7 +759,7 @@ void main() {
     onion(x, z, variant) {
       const m = this.m;
       this.shadow(x, z, 1.75, .94);
-      this.push(x, min(0, z + .65), z, 0, (variant - 3.5) * .034);
+      this.push(x, min(0, z + .65), z, 0, (variant - 3.5) * .034, 0, mix(.51, 1, this.camera.round), 1, 1);
       this.part(m.onion, C.onion, 0, .545, 0, 1.52, 1.09, .91, 3.6, 0, 0, 0, 3);
       for (let i = -1; i <= 1; i++) {
         this.rod(C.stripe, 0, 1, 0, i * .146, 1.21 - .053 * abs(i), .04 * i, .066, 1.75);
@@ -656,12 +783,16 @@ void main() {
       this.pop();
     }
 
-    carrot(x, y, z, t) {
-      const m = this.m;
-      this.shadow(x, z, .593, .38);
-      this.push(x, y + .046 * sin(t * 2), z, 0, t, 0);
-      this.push(0, 0, 0, -.435);
-      this.part(m.carrot, C.carrot, 0, -.063, 0, .338, .642, .338, 2.9);
+    carrot(x, y, z, t, size, gold, flying = false) {
+      const m = this.m, width = size * this.camera.round;
+      if (!flying) this.shadow(x, z, .593 * width, .38 * size);
+      this.push(x, y, z, 0, 0, 0, width, size, size);
+      if (gold && !flying) {
+        const shine = this.reduced ? .25 : .23 + .094 * sin(3 * t);
+        this.part(m.star, C.glint, .27, .176, -.1, shine, shine, 1, 0, t, 0, 0, 2);
+      }
+      this.push(0, 0, 0, -.435, t);
+      this.part(m.carrot, gold ? C.gold : C.carrot, 0, -.063, 0, .338, .642, .338, 2.1);
       for (let side = -1; side <= 1; side += 2) {
         this.part(m.box, C.ink, side * .067, .102, side * .126, .102, .022, .028);
         this.part(m.box, C.ink, -side * .035, -.086, side * .094, .076, .019, .022);
@@ -676,7 +807,7 @@ void main() {
     bottle(x, y, z, t) {
       const m = this.m;
       this.shadow(x, z, .872, .55);
-      this.push(x, y, z, -.181 + .064 * sin(t));
+      this.push(x, y, z, -.181 + .064 * sin(t), 0, 0, this.camera.round, 1, 1);
       this.part(m.tube, C.drops, 0, -.123, 0, .644, .754, .644, 3.4);
       this.part(m.tube, C.paper, 0, .31, 0, .526, .196, .526, 2.8);
       this.part(m.carrot, C.paper, 0, .502, 0, .257, .337, .257, 2.5, PI);
@@ -685,22 +816,84 @@ void main() {
       this.pop();
     }
 
-    sign(x, z, side) {
+    eyeSign(open, side) {
+      const m = this.m;
+      this.push(0, 0, 0, 0, 0, 0, 1, open, 1);
+      this.part(m.globe, C.paper, 0, 0, 0, 1.38, .86, .24, 3);
+      this.push(.115 * side, 0, -.118);
+      const round = this.camera.round;
+      this.part(m.ball, C.iris, 0, 0, 0, .72 * round, .72, .083, 2.5);
+      this.part(m.ball, C.ink, 0, 0, -.039, .39 * round, .39, .067);
+      this.part(m.ball, C.glint, -.091 * round, .109, -.076, .146 * round, .146, .036);
+      this.pop();
+      this.pop();
+      for (let i = -1; i <= 1; i++) {
+        this.rod(C.ink, .37 * i, .33 * open, 0, .49 * i, .612 * open, 0, .078);
+      }
+    }
+
+    sign(x, z, side, variant) {
       const m = this.m;
       this.shadow(x, z, 1.384, .55);
-      this.push(x, 0, z, -.09 * side, side * .215);
+      this.push(x, 0, z, -.067 * side, side * .215);
       this.part(m.tube, C.ink, 0, .63, 0, .134, 1.26, .134);
-      this.part(m.panel, C.sign, 0, 1.57, 0, 1.685, 1.11, .143, 3.4);
-      this.part(m.box, C.ink, 0, 1.57, -.087, 1, .143, .036);
-      for (let i = -1; i <= 1; i += 2) {
-        this.part(m.box, C.ink, .31 * side, 1.57 + i * .148, -.087, .511, .145, .036, -side * i * .754);
+      this.part(m.panel, C.sign, 0, 1.57, 0, 1.755, 1.24, .143, 3.4);
+      if (variant >= 4) {
+        const blink = this.reduced ? 0 : clamp(1 - abs((this.motion + variant) % 1.55 - .78) * 6);
+        this.push(0, 1.518, -.111);
+        this.eyeSign(1 - .916 * blink, side);
+        this.pop();
+      } else {
+        const word = [6, 4, 4, 8, 9];
+        for (let i = 0; i < word.length; i++) {
+          this.part(this.glyph[word[i]], C.ink, (i - 1.91) * .311, 1.864, -.08, .246, .296, 1, 0, 0, 0, 0, 2);
+        }
+        this.part(m.box, C.ink, -.147 * side, 1.356, -.089, .99, .196, .023);
+        this.part(m.arrow, C.ink, .356 * side, 1.356, -.108, .692, .714, 1, 0, -side * PI / 2, 0, 0, 2);
       }
       this.pop();
+    }
+
+    // Keep a stable sample of each trail. Add the intervening carrots only
+    // when their projected silhouettes have room, including on a jump arc.
+    trailItems(world) {
+      const p = this.camera;
+      let count = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        for (const item of world.items) {
+          const z = item.z - world.distance;
+          if (z > horizon || count === this.trail.length) break;
+          if (item.taken || z < -1 || (item.kind !== "carrot" && item.kind !== "gold")) continue;
+          if (this.visible.has(item) !== (pass === 0)) continue;
+          const spot = screen(p, item.x - p.x, item.y, z, this.trail[count]);
+          const size = mix(.74, .49, clamp(z / 27));
+          spot.radius = .45 * size * p.fy / (1 + z * .024) + 1.45 / this.height;
+          spot.lane = item.lane;
+          let fits = true;
+          for (let i = 0; i < count; i++) {
+            const other = this.trail[i];
+            if (other.lane === spot.lane && abs(other.y - spot.y) < spot.radius + other.radius) {
+              fits = false;
+              break;
+            }
+          }
+          if (!fits) {
+            this.visible.delete(item);
+            continue;
+          }
+          this.visible.add(item);
+          count++;
+          const t = this.motion * 3.4 + item.z * .413;
+          const gold = this.fadingGold.has(item.id) && this.broken < 1 && item.z > this.breakAt + this.broken * 84;
+          this.carrot(item.x, item.y, z, t, size, item.kind === "gold" || gold);
+        }
+      }
     }
 
     items(world) {
       const items = world.items;
       if (!items || this.turn > .92) return;
+      this.gold.clear();
       for (let i = 0; i < items.length; i++) {
         const item = items[i], z = item.z - world.distance;
         if (z > 62) break;
@@ -711,68 +904,81 @@ void main() {
           case "chart": this.chart(x, z, item.length, v); break;
           case "onion": this.onion(x, z + item.length / 2, v); break;
           case "mascara": this.mascara(x, y, z + item.length / 2); break;
-          case "decoy": this.sign(x, z, item.lane); break;
-          case "carrot": this.carrot(x, y, z, t); break;
+          case "decoy": this.sign(x, z, item.lane, v); break;
+          case "gate": this.gate(z, v); break;
+          case "gold": this.gold.add(item.id); break;
           case "drops": this.bottle(x, y + .089 * sin(t), z, t); break;
           case "shades":
             this.shadow(x, z, 1.46, .56);
-            this.push(x, y + .089 * sin(t), z, .083 * sin(t), PI + .29 * sin(t * .74));
+            this.push(x, y + .089 * sin(t), z, .083 * sin(t), PI + .29 * sin(t * .74), 0, this.camera.round, 1, 1);
             this.glasses(false);
             this.pop();
             break;
         }
       }
+      this.trailItems(world);
     }
 
     flower(x, z, scale, lean) {
       const m = this.m;
-      this.push(x, 0, z, lean, 0, 0, scale, scale, scale);
-      this.part(m.tube, C.bush, 0, .265, 0, .046, .53, .046);
+      this.push(x, 0, z, lean, 0, 0, scale * this.camera.round, scale, scale);
+      this.part(m.tube, this.palette.bush, 0, .265, 0, .046, .53, .046);
       for (let side = -1; side <= 1; side += 2) {
-        this.part(m.bud, C.bush, side * .095, .193, 0, .111, .448, .091, 1.6, -side * .53);
-        this.part(m.bud, C.sky, side * .114, .551, 0, .185, .275, .2, 1.7, -side * 1.15);
+        this.part(m.bud, this.palette.bush, side * .095, .193, 0, .111, .448, .091, 1.6, -side * .53);
+        this.part(m.bud, this.palette.sky, side * .114, .551, 0, .185, .275, .2, 1.7, -side * 1.15);
       }
-      this.part(m.bud, C.petal, 0, .683, 0, .196, .332, .164, 1.9);
-      this.part(m.bud, C.bush, 0, .548, -.05, .18, .178, .231, 1.5);
+      this.part(m.bud, this.palette.petal, 0, .683, 0, .196, .332, .164, 1.9);
+      this.part(m.bud, this.palette.bush, 0, .548, -.05, .18, .178, .231, 1.5);
       this.pop();
     }
 
     verge(side, index, z) {
       const m = this.m, seed = index * 13 + side;
       const r = hash(seed), x = side * (4.31 + .91 * r);
+      const p = this.camera, ahead = z * p.right + (x - p.x) * p.side;
+      if (ahead < -5 || ahead > 59) return;
       if (r < .29) {
-        if (abs(z) > 55) return;
+        const show = smooth(clamp((ahead - .6) / 2.3));
+        if (!show || ahead > 49) return;
+        this.push(0, 0, 0, 0, 0, 0, 1, show, 1);
         this.flower(x, z, .95, side * .15);
         this.flower(x + side * .462, z + .21, .68, -side * .21);
         if (r < .15) this.flower(x + side * .17, z - .51, .488, -.06);
+        this.pop();
       } else if (r < .63) {
-        this.part(m.ball, C.bush, x + side * .61, .18, z, 1.96, 1.75, 1.55, 2.5);
-        this.part(m.ball, C.bush, x - side * .13, .135, z - .33, 1.13, .934, .96, 2.1);
+        this.part(m.mound, this.palette.bush, x + side * .61, .18, z, 1.96, 1.75, 1.55, 3.7);
+        this.part(m.mound, this.palette.bush, x - side * .13, .135, z - .33, 1.13, .934, .96, 3.4);
       }
       if (index % 3 === 0) {
         const hill = hash(seed + 4);
-        this.part(m.ball, C.hill, side * (8.6 + hill * 3), -.46, z, 6 + hill * 3, (4 + r * 4) * (1 - .47 * this.sit), 6.1, 2.6);
+        this.part(m.mound, this.palette.hill, side * (8.6 + hill * 3), -.46, z, 6 + hill * 3, (4 + r * 4) * (1 - .47 * this.sit), 6.1, 4.2);
       }
     }
 
-    arch(z) {
+    gate(z, end) {
       const m = this.m;
-      this.part(m.panel, C.ink, 0, 4.57, z, 1.328, .241, .247);
+      const height = min(4.8, .354 / this.camera.fy) + 6 * smooth(clamp((11 - z) / 11));
       for (let side = -1; side <= 1; side += 2) {
-        this.part(m.hoop, C.lens, side * 2.33, 4.637, z, 4.39, 3.034, 4.4, 3);
-        this.part(m.tube, C.ink, side * 4.45, 2.34, z, .287, 4.68, .287, 2.5);
+        this.part(m.tube, C.ink, side * 4.45, height / 2, z, .211, height, .211, 2.5);
         this.part(m.tube, C.lens, side * 4.45, .37, z, .425, .74, .425, 2.4);
+        if (end) this.part(m.hoop, C.lens, side * 2.33, height, z, 4.39, 2.7, 4.4, 3.7);
+      }
+      this.part(m.panel, C.ink, 0, height, z, end ? 1.328 : 8.9, .188, .247);
+      if (!end) {
+        this.push(0, height, z - .16, 0, 0, 0, 2.47, 2.47, 2.47);
+        this.eyeSign(1, 0);
+        this.pop();
       }
     }
 
     road(distance) {
       const m = this.m;
-      this.part(m.road, C.road, 0, 0, 0, 7.44, 1, 1, 0, 0, 0, 0, 2);
-      this.part(m.strip, C.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
+      this.part(m.road, this.palette.road, 0, 0, 0, 7.44, 1, 1, 0, 0, 0, 0, 2);
+      this.part(m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
       for (let side = -1; side <= 1; side += 2) {
-        this.part(m.strip, C.seam, side * 1.2, .004, 0, .062, 1, 1, 0, 0, 0, 0, 2);
-        this.part(m.strip, C.seam, side * 3.612, .004, 0, .143, 1, 1, 0, 0, 0, 0, 2);
-        this.part(m.strip, C.bush, side * 3.706, .005, 0, .054, 1, 1, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.seam, side * 1.2, .004, 0, .062, 1, 1, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.seam, side * 3.612, .004, 0, .143, 1, 1, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.bush, side * 3.706, .005, 0, .054, 1, 1, 0, 0, 0, 0, 2);
       }
       const start = Math.floor(distance / 4.6), sign = this.camera.right < 0 ? -1 : 1;
       if (abs(this.camera.right) < .64) return;
@@ -780,29 +986,37 @@ void main() {
         const index = start + i * sign, z = index * 4.6 - distance;
         this.verge(-1, index, z + 1.24 * hash(index));
         this.verge(1, index, z + 2.34 + hash(index + 6));
-        if (index % 47 === 19 && sign > 0) this.arch(z);
       }
     }
 
     effects(world, dt) {
       const r = world.runner, x = r.x, y = r.y + 1, m = this.m;
-      for (let i = 0; i < this.crumbs.length; i += 4) {
+      const p = this.camera;
+      for (let i = 0; i < this.crumbs.length; i += 5) {
         if (this.crumbs[i] <= 0) continue;
         const t = 1 - (this.crumbs[i] -= dt) / .42;
         if (t >= 1) continue;
-        const z = (this.crumbs[i + 3] - world.distance) * .33;
-        for (let j = 0; j < 6; j++) {
-          const a = j * 2.4 + i, size = (.115 + .04 * sin(a)) * (1 - t);
-          const u = this.crumbs[i + 1] + cos(a) * t * 1.19;
-          const v = this.crumbs[i + 2] + (2.5 + sin(a)) * t - 2.6 * t * t;
-          this.part(m.panel, C.carrot, u, v, z + .25 * sin(a), size, size, size, 1.7, a + 5 * t);
+        const z = mix(this.crumbs[i + 3] - world.distance, 0, t);
+        const u = mix(this.crumbs[i + 1], p.x, t) + .47 * sin(PI * t) * (x > 0 ? -1 : 1);
+        const rise = p.base - .105;
+        const score = rise / (p.fy * p.c + rise * p.s / (D * p.stretch));
+        const v = mix(this.crumbs[i + 2], score, 1 - (1 - t) ** 2);
+        this.carrot(u, v, z, t * 5, .49 - .29 * t, this.crumbs[i + 4], true);
+      }
+      if (this.burst < .54) {
+        const t = this.burst / .54;
+        for (let i = 0; i < 22; i++) {
+          const a = 2.4 * i, size = (.12 + .084 * hash(i)) * (1 - t);
+          const u = x + p.round * cos(a) * (.46 + t * 1.73);
+          const v = y + (4.8 + 1.5 * sin(a)) * t - 4 * t * t;
+          this.part(m.panel, C.gold, u, v, -.7 + .51 * sin(a), size * p.round, size, size, 1.5, a + t * 6);
         }
       }
       if (this.land < .31) {
         const t = this.land / .31;
         for (let i = 0; i < 8; i++) {
           const a = i * 2.4, size = (.355 + .09 * sin(a)) * (1 - t);
-          this.part(m.ball, C.petal, x + cos(a) * (.37 + t), .109 + t * .31, sin(a) * .38 - t * 1.28, size, size, size);
+          this.part(m.ball, this.palette.petal, x + cos(a) * (.37 + t), .109 + t * .31, sin(a) * .38 - t * 1.28, size, size, size);
         }
       }
       this.actor = 1;
@@ -828,16 +1042,25 @@ void main() {
     backdrop(speed) {
       const aspect = this.width / this.height;
       this.clouds.clear();
+      if (this.night) {
+        for (let i = 0; i < 39; i++) {
+          const size = (.005 + .01 * hash(i)) * this.night;
+          this.part(this.clouds, C.paper, hash(i + 54) * 2 - 1, .49 + hash(i + 95) * .5, 0, size / aspect, size, 1);
+        }
+        const moon = .157 * this.night;
+        this.part(this.clouds, C.paper, .68, .752, 0, moon / aspect, moon, 1);
+        this.part(this.clouds, this.palette.sky, .68 + .27 * moon / aspect, .752 + .17 * moon, 0, moon / aspect, moon, 1);
+      }
       this.lines.clear();
       for (let i = 0; i < 6; i++) {
         const size = .102 + .056 * hash(i + 2);
         const x = ((i + .19) * .43 + .008 * this.clock + this.turn * .27) % 2.6 - 1.3;
         const y = .498 + .381 * hash(i + 8);
-        this.part(this.clouds, C.cloud, x, y, 0, 3.9 * size / aspect, .535 * size, 1);
-        this.part(this.clouds, C.cloud, x - .37 * size / aspect, y + .276 * size, 0, 1.55 * size / aspect, 1.05 * size, 1);
-        this.part(this.clouds, C.cloud, x + .486 * size / aspect, y + .156 * size, 0, 1.18 * size / aspect, .74 * size, 1);
+        this.part(this.clouds, this.palette.cloud, x, y, 0, 3.9 * size / aspect, .535 * size, 1);
+        this.part(this.clouds, this.palette.cloud, x - .37 * size / aspect, y + .276 * size, 0, 1.55 * size / aspect, 1.05 * size, 1);
+        this.part(this.clouds, this.palette.cloud, x + .486 * size / aspect, y + .156 * size, 0, 1.18 * size / aspect, .74 * size, 1);
       }
-      if (speed <= 14 || this.reduced || this.turn) return;
+      if (speed <= 14 || this.reduced || this.turn || this.staring) return;
       for (let i = 0; i < 18; i++) {
         const t = (hash(i) + this.motion * 1.61) % 1, side = i % 2 ? 1 : -1;
         const x = side * (.747 + .437 * t);
@@ -846,8 +1069,40 @@ void main() {
       }
     }
 
+    colors(world, dt) {
+      const theme = Math.floor(((world.stage || 1) - 1) / 2) % worlds.length;
+      const fresh = this.previous !== world;
+      this.staring = world.stare != null;
+      const calm = this.staring ? .175 : 0;
+      this.calm = fresh ? calm : mix(this.calm, calm, min(1, dt * 10));
+      if (fresh || this.theme !== theme) {
+        this.theme = theme;
+        this.fade = fresh ? 1 : 0;
+        this.oldNight = this.night;
+        this.old = this.palette;
+        this.palette = {};
+        for (const key in this.old) this.palette[key] = this.old[key].slice();
+      }
+      this.fade = min(1, this.fade + dt / 3);
+      const t = smooth(this.fade), target = worlds[theme];
+      this.night = mix(this.oldNight, +(theme === 2), t);
+      for (const key in target) {
+        for (let i = 0; i < 3; i++) {
+          this.palette[key][i] = mix(this.old[key][i], target[key][i], t) * (1 - this.calm);
+        }
+      }
+    }
+
     frame(world, scene, dt) {
       const r = world.runner;
+      this.colors(world, dt);
+      if (this.previous !== world) {
+        this.nextPeek = 9;
+        this.peek = -1;
+        this.shoulder = 1;
+        this.lane = r.lane;
+        this.steered = 1;
+      }
       if (this.scene !== scene) {
         this.from = this.turn;
         this.wasSitting = this.sit;
@@ -874,9 +1129,17 @@ void main() {
       this.jump += dt;
       this.crash += dt;
       this.save += dt;
+      this.burst += dt;
+      this.broken += dt;
+      this.whip += dt;
+      this.punch += dt;
+      this.wave += dt;
+      const zoom = 1 + .033 * sin(PI * clamp(this.punch / .213));
+      p.fx *= zoom;
+      p.fy *= zoom;
       const phase = this.stride;
       const shake = this.reduced ? 0 : max(0, 1 - this.crash / .265);
-      p.x = r.x * mix(.25, 1, p.face);
+      p.x = r.x * mix(.06, 1, p.face);
       p.dx = .011 * shake * sin(108 * this.crash);
       p.base += shake * .013 * cos(84 * this.crash);
       if (!this.reduced) p.base += .003 * cos(2 * phase) * (1 - p.face);
@@ -892,16 +1155,21 @@ void main() {
       this.backdrop(world.speed);
       this.road(world.distance);
       this.items(world);
-      this.runner(r, max(-1, min(1, gaze)), phase);
+      const yaw = this.look(world, max(-1, min(1, gaze)), dt);
+      this.runner(r, phase);
       this.effects(world, dt);
 
-      const gl = this.gl, u = this.solid, sky = this.sky;
+      const gl = this.gl, u = this.solid, sky = this.background;
       const tint = .228 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
       const flash = r.safe > 0 && !this.sit && sin(31 * r.safe) > 0 ? .37 : 0;
-      const skyColor = C.sky, tintColor = C.drops;
+      const skyColor = this.palette.sky, tintColor = C.drops;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-      gl.clearColor(mix(skyColor[0], tintColor[0], tint) * (1 - dim),
-        mix(skyColor[1], tintColor[1], tint) * (1 - dim), mix(skyColor[2], tintColor[2], tint) * (1 - dim), 1);
+      const red = mix(skyColor[0], tintColor[0], tint) * (1 - dim);
+      const green = mix(skyColor[1], tintColor[1], tint) * (1 - dim);
+      const blue = mix(skyColor[2], tintColor[2], tint) * (1 - dim);
+      const hex = (Math.round(255 * red) << 16) | (Math.round(255 * green) << 8) | Math.round(255 * blue);
+      this.sky = "#" + hex.toString(16).padStart(6, "0");
+      gl.clearColor(red, green, blue, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
@@ -918,8 +1186,11 @@ void main() {
       gl.uniform3f(u.orbit, p.right, p.side, p.x);
       gl.uniform2f(u.pixel, 2 / this.width, 2 / this.height);
       gl.uniform3f(u.effect, tint, dim, flash);
+      gl.uniform3fv(u.sky, skyColor);
       const blink = r.safe > 0 && !this.sit ? clamp(4 * sin(19 * r.safe) - 2.6) : 0;
-      gl.uniform2f(u.eye, max(clamp(lid), blink), this.sit);
+      gl.uniform2f(u.look, cos(yaw), sin(yaw));
+      gl.uniform3f(u.eye, this.staring ? 0 : max(clamp(lid), blink), this.sit, +this.staring);
+      gl.uniform1f(u.wave, this.wave < .83 ? this.wave * 68 - 3 : -10);
       for (let pass = 0; pass < 2; pass++) {
         gl.cullFace(pass ? gl.FRONT : gl.BACK);
         gl.uniform1i(u.hull, pass);

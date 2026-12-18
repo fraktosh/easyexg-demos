@@ -62,8 +62,10 @@ def test_timing_gaze_and_flip():
     sim.trigger("blink", delay=10.4, amplitude=210, duration=.3)
     x = sim.generate(12 * fs)[0]
     normal = detect(x, fs, detail=True)
-    assert detect(-x, fs, detail=True, flip=True) == normal
-    assert detect(x, fs, detail=True, gap=True) == normal
+    # What was learned about the size of the looks may stay. The events have to be the same.
+    for options in (dict(flip=True), dict(gap=True)):
+        again = detect(-x if "flip" in options else x, fs, **options)
+        assert [r["events"] for r in again] == [r["events"] for r in normal]
     for result in normal:
         events = result["events"]
         assert [e.get("lane", e["type"]) for e in events] == [-1, "blink", 1, 0, "blink", "blink", "double_blink"]
@@ -78,6 +80,17 @@ def test_timing_gaze_and_flip():
         assert g[9 * fs + int(.056 * fs)] < .5
         assert g[2 * fs:3 * fs].max() < -.7
         assert g[10 * fs:].max() < .25
+
+
+def test_a_gap_in_the_signal_brings_the_runner_back():
+    job = """
+const Eyes = require("./eyes.js"), eyes = new Eyes(250), x = JSON.parse(require("fs").readFileSync(0, "utf8")), out = [];
+x.forEach((v, n) => { if (n < 620 || n > 700) out.push(...eyes.push(v, n / 250)); });
+console.log(JSON.stringify(out.map(e => e.lane)));
+"""
+    result = subprocess.run(["node", "-e", job], cwd=HERE, input=json.dumps(looks(250, seconds=5).tolist()),
+                            text=True, capture_output=True, timeout=15, check=True)
+    assert json.loads(result.stdout) == [-1, 0]
 
 
 def test_warmup_and_live_right_look():
@@ -108,7 +121,42 @@ def test_small_steps_and_learning():
         sim.trigger("look_left", delay=4 + 2 * i, amplitude=270, hold=1)
     for result in detect(sim.generate(25 * sim.fs)[0], sim.fs):
         assert [e["lane"] for e in result["events"]] == [1, 0] + [-1, 0] * 10
-        assert 225 < result["look"] < 270
+        assert 250 < result["look"] < 290
+
+
+def looks(size, seconds=20, offset=None, fs=250):
+    """Clean looks left and right in turn every 3 s from 2 s on, through the board's 0.16 Hz high-pass."""
+    t = np.arange(seconds * fs) / fs
+    x = np.zeros(len(t))
+    for i, start in enumerate(np.arange(2, seconds - 2, 3)):
+        for at, sign in ((start, 1), (start + 1, -1)):
+            u = np.clip((t - at) / .06, 0, 1)
+            x += sign * (-1) ** (i + 1) * size * u ** 3 * (10 - 15 * u + 6 * u ** 2)
+    x += np.random.default_rng(1).normal(0, 1, len(t)) + (offset(t) if offset else 0)
+    decay, out, state = np.exp(-2 * np.pi * .16 / fs), np.zeros(len(t)), 0.
+    for n in range(1, len(t)):
+        state = out[n] = decay * (state + x[n] - x[n - 1])
+    return out
+
+
+def steering(x, fs=250):
+    return [e["lane"] for e in detect(x, fs)[0]["events"] if e["type"] == "steer"]
+
+
+@pytest.mark.parametrize("size", [90, 120, 250, 450])
+def test_small_and_large_looks_count_from_the_first_one(size):
+    assert steering(looks(size)) == [-1, 0, 1, 0] * 3
+
+
+def test_an_electrode_that_moves_does_not_lock_the_steering():
+    moved = looks(250, offset=lambda t: 700. * (t > 1))
+    assert steering(moved) == [-1, 0, 1, 0] * 3
+    # With small looks the same step can pass for a look. It has to end by itself.
+    assert steering(looks(110, offset=lambda t: 400. * (t > 1)))[-4:] == [-1, 0, 1, 0]
+
+
+def test_slow_drift_is_not_a_look():
+    assert steering(looks(0, seconds=30, offset=lambda t: 25 * t)) == []
 
 
 def blinks(sim, rng, t, duration):

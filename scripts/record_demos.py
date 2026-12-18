@@ -66,6 +66,10 @@ def silent_music(page):
     page.add_init_script("let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;")
 
 
+def learned(page):
+    page.add_init_script("localStorage.setItem('look-out-learned', '1')")
+
+
 # sim: exgsim options. warm: seconds before the recording starts. steps: (second, action).
 # gif: (start, length) of the part for the README.
 SCENES = {
@@ -84,6 +88,8 @@ SCENES = {
     "wink-clicker": dict(sim=["eog"], warm=2, seconds=23, gif=(1.5, 8), steps=[
         (2, event("look_right", hold=0.5)), (5.2, event("look_right", hold=0.5)), (8.4, event("look_right", hold=0.5)),
         (11.2, event("blink")), (12.4, event("look_right", hold=0.5)), (16.5, event("look_left", hold=0.5)), (19.5, event("look_left", hold=0.5))]),
+    # The simulated eyes play by themselves.
+    "look-out": dict(sim=["eog"], query={"auto": 1, "seed": 3}, page=learned, warm=.8, seconds=60, gif=(30, 8), steps=[]),
     "blink-shutter": dict(sim=["eog"], warm=2.5, seconds=21, gif=(1.5, 7), steps=[
         (2, double_blink), (9, event("blink", amplitude=220)), (12, double_blink)]),
     "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(6, 7), steps=[

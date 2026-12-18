@@ -22,27 +22,43 @@ if (read("w")) canvas.style.width = read("w") + "px";
 if (read("h")) canvas.style.height = read("h") + "px";
 const stage = new LookOutStage(canvas, { reduced: !!read("reduced") });
 const scene = query.get("scene") || "run";
-const pose = { scene, gaze: read("gaze"), lid: read("lid") };
+const lane = read("lane"), stare = query.get("stare"), event = query.get("event");
+const pose = { scene, gaze: read("gaze", lane), lid: read("lid") };
 const runner = {
-  x: 0, y: 0, vx: 0, vy: 0, lane: 0, grounded: true, duck: read("duck"),
-  shield: !!read("shield"), safe: read("safe"), hurt: Infinity,
+  x: read("x", lane * 2.4), y: read("y"), vx: read("vx"), vy: read("vy"), lane,
+  grounded: !read("y"), duck: read("duck"), shield: !!read("shield"), safe: read("safe"), hurt: Infinity,
 };
 const world = {
   time: read("t", 3), speed: read("speed", 12), distance: 0, runner, items: [],
-  slow: 1, drops: read("drops"), phase: scene === "over" ? "over" : query.get("phase") || "run",
+  stage: read("stage", 1), stare: null, slow: 1, drops: read("drops"),
+  phase: scene === "over" ? "over" : query.get("phase") || "run",
 };
+const start = world.time * world.speed;
 const layout = [
   ["carrot", 1, .8, .82], ["chart", -1, 7, 0, 1.2], ["onion", 1, 10, 0, .9],
-  ["shades", 0, 14, 1], ["mascara", 1, 23, 1.05, .6], ["decoy", 1, 34, 0],
-  ["drops", 0, 39, 1], ["chart", -1, 48, 0, 8],
+  ["shades", 0, 14, 1], ["mascara", 1, 23, 1.05, .6], ["decoy", 1, 25, 0, 0, read("variant")],
+  ["drops", 0, 32, 1], ["chart", -1, 41, 0, 8],
 ];
-const start = world.time * world.speed;
+for (let i = 0; i < 10; i++) layout.push(["carrot", 0, 2 + i * .082 * world.speed, .82]);
+
+// Try ?stare=start&play=1, ?stare=broken&age=.16, ?stare=held or ?stage=5&lane=1.
+if (stare) {
+  const offset = stare === "start" ? 1.5 : stare === "end" ? -1.7 : stare === "held" ? -3.2 : -.4;
+  layout.length = 0;
+  layout.push(["gate", 0, offset * world.speed, 0, 0, 0]);
+  for (let i = 1; i < 32; i++) {
+    layout.push(["gold", i > 9 && i < 22 ? 1 : 0, (offset + i / 10) * world.speed, .82]);
+  }
+  layout.push(["gate", 0, (offset + 3.2) * world.speed, 0, 0, 1]);
+}
+layout.sort((a, b) => a[2] - b[2]);
+const period = Math.max(65, world.speed * 6);
 for (let repeat = 0; repeat < 2; repeat++) {
-  for (const [kind, lane, offset, y, length = 0] of layout) {
+  for (const [kind, lane, offset, y, length = 0, variant] of layout) {
     const id = world.items.length + 1;
     const x = lane * (kind === "decoy" ? 5.2 : 2.4);
-    world.items.push({ id, kind, lane, x, y, z: start + offset + repeat * 65,
-      length, taken: false, passed: false, variant: (id - 2) & 7 });
+    world.items.push({ id, kind, lane, x, y, z: start + offset + repeat * period,
+      length, taken: false, passed: false, variant: variant ?? ((id - 2) & 7) });
   }
 }
 
@@ -51,11 +67,26 @@ function draw(dt) {
   world.distance = world.time * world.speed;
   while (world.items[0].z < world.distance - 12) {
     const item = world.items.shift();
-    item.z += 130;
+    item.z += 2 * period;
+    item.taken = false;
     world.items.push(item);
+  }
+  if (stare && stare !== "broken") {
+    const end = world.items.find(i => i.kind === "gate" && i.variant && i.z > world.distance);
+    const remaining = (end.z - world.distance) / world.speed;
+    if (remaining > 3.2 && world.stare !== null) stage.event({ type: "stare", state: "held" });
+    world.stare = remaining <= 3.2 ? remaining : null;
+  }
+  for (const item of world.items) {
+    if (item.z > world.distance + .6) break;
+    if (!item.taken && item.lane === lane && (item.kind === "carrot" || item.kind === "gold")) {
+      item.taken = true;
+      if (dt) stage.event({ type: "carrot", ...item });
+    }
   }
   if (dt && !query.has("lid")) pose.lid = Math.max(0, 1 - Math.abs(world.time % 4 - 2) * 10);
   stage.draw(world, pose, dt);
+  document.body.style.background = stage.sky;
 }
 let last = performance.now();
 function animate(now) {
@@ -66,6 +97,15 @@ function animate(now) {
 addEventListener("resize", () => { stage.resize(); draw(0); });
 canvas.addEventListener("webglcontextrestored", () => draw(0));
 draw(0);
+if (stare === "broken" || stare === "held") {
+  stage.event({ type: "stare", state: stare });
+  for (const item of world.items) if (item.kind === "gold") item.kind = "carrot";
+}
+if (event) {
+  if (event === "stage") world.stage = read("to", world.stage + 1);
+  stage.event({ type: event, x: runner.x, y: .82, z: world.distance });
+}
+if (event || stare === "broken" || stare === "held") draw(read("age", .14));
 if (read("play")) requestAnimationFrame(animate);
 </script>
 </body>
