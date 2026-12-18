@@ -443,7 +443,7 @@ void main() {
       carrot: new Batch(lathe([[-.5, 0], [-.47, .09], [.31, .5], [.43, .48], [.5, .32], [.5, 0]], 16), 128),
       onion: new Batch(lathe([[-.5, 0], [-.47, .25], [-.37, .41], [-.2, .49], [0, .5],
         [.15, .45], [.31, .26], [.42, .1], [.5, .055], [.5, 0]], 32), 64),
-      mound: new Batch(sphere(36), 96),
+      mound: new Batch(sphere(36), 160),
       left: new Batch(ribbon(-1), 2), right: new Batch(ribbon(1), 2),
       star: new Batch(disc(10, true), 64), arrow: new Batch(disc(3), 12),
     };
@@ -1014,6 +1014,37 @@ void main() {
       this.pop();
     }
 
+    /** Something taller beside the road: a tree, a cactus or a street lamp. Quiet colours, because a bright one would steer. */
+    plant(x, z, side, r) {
+      const m = this.m, { bush, hill, petal } = this.palette, change = abs(2 * this.fade - 1);
+      const size = (.85 + .35 * r) * smooth(this.fade < 1 ? change : 1);
+      if (size < .02) return;
+      this.shadow(x, z, 1.5 * size, .8 * size);
+      this.push(x, 0, z, 0, 0, 0, size * this.camera.round, size, size);
+      switch (this.fade < .5 ? this.oldTheme : this.theme) {
+        case 0:
+          this.part(m.tube, bush, 0, .8, 0, .22, 1.6, .22, 3);
+          this.part(m.mound, hill, 0, 2.15, 0, 1.7, 1.9, 1.5, 3.7);
+          this.part(m.mound, hill, .55 * side, 1.6, -.2, 1, 1, .9, 3.4);
+          break;
+        case 1:
+          this.part(m.ball, bush, 0, 1.1, 0, .62, 2.6, .62, 3.6);
+          for (const [arm, y, tall] of [[-1, 1.05, .9], [1, 1.35, 1.15]]) {
+            this.part(m.ball, bush, arm * .42, y, 0, .62, .32, .32, 3.2);
+            this.part(m.ball, bush, arm * .66, y + .3, 0, .34, tall, .34, 3.2);
+          }
+          this.part(m.bud, petal, .05, 2.42, -.05, .34, .26, .3, 2.4);
+          break;
+        case 2:
+          this.part(m.tube, bush, 0, 1.6, 0, .15, 3.2, .15, 3);
+          this.part(m.tube, bush, -.32 * side, 3.2, 0, .12, .75, .12, 3, PI / 2);
+          this.part(m.ball, petal, -.66 * side, 3.02, 0, .46, .46, .46, 3.2);
+          this.part(m.tube, bush, 0, .12, 0, .42, .24, .42, 3);
+          break;
+      }
+      this.pop();
+    }
+
     verge(side, index, z, hills) {
       const m = this.m, seed = index * 13 + side;
       const r = hash(seed), x = side * (4.31 + .91 * r);
@@ -1031,6 +1062,7 @@ void main() {
         this.part(m.mound, this.palette.bush, x + side * .61, .18, z, 1.96, 1.75, 1.55, 3.7);
         this.part(m.mound, this.palette.bush, x - side * .13, .135, z - .33, 1.13, .934, .96, 3.4);
       }
+      else if (r < .84 && ahead < 52) this.plant(x + side * 1.5, z, side, (r - .63) / .21);
       if (hills && index % 3 === 0) {
         const hill = hash(seed + 4);
         this.part(m.mound, this.palette.hill, side * (8.6 + hill * 3), -.46, z, 6 + hill * 3, (4 + r * 4) * (1 - .47 * this.sit), 6.1, 4.2);
@@ -1162,6 +1194,7 @@ void main() {
       const calm = this.staring ? .175 : 0;
       this.calm = fresh ? calm : mix(this.calm, calm, min(1, dt * 10));
       if (fresh || this.theme !== theme) {
+        this.oldTheme = fresh ? theme : this.theme;
         this.theme = theme;
         this.fade = fresh ? 1 : 0;
         this.oldNight = this.night;
