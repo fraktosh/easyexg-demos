@@ -3,7 +3,7 @@ const LookOutWorld = (() => {
   const HZ = 120, STEP = 1 / HZ, LANE = 2.4, LANES = [-1, 0, 1];
   const LEFT = .21, RIGHT = .37, BACK_LEFT = .37, BACK_RIGHT = .21;
   const BLINK_MAX = .27, STARE = 3.2, BUFFER = .25;
-  const BEAT = 1.25, SWING = 1.5, STAGE = 20, RAMP = 85;
+  const BEAT = 1.25, SWING = 1.5, STAGE = 20, RAMP = 65;
   const TURN = .2, AIR = .72, APEX = 1.9, DUCK = .65, GRAVITY = 8 * APEX / AIR ** 2;
   const FLIGHT = 1.5, HIGH = 4.2, FLOAT = 8 * HIGH / FLIGHT ** 2;  // a jump from a contact lens
   const GRACE = .4, CLOSE = .12, SLOW = .85, DROPS = 6;
@@ -104,7 +104,7 @@ const LookOutWorld = (() => {
       const t = this._last.at;
       const beat = 1.45 - .2 * difficulty(t);
       const choices = phrases.filter(rows => {
-        if (this._recent.includes(rows) || (t < 40 && rows.includes(duck))) return false;
+        if (this._recent.includes(rows) || (t < 15 && rows.includes(duck))) return false;
         if (!t && !rows[0].side) return false;
         if (this._last.drops && rows[0].side) return false;
         if (this._last.blink && !rows[0].side) return false;
@@ -147,7 +147,7 @@ const LookOutWorld = (() => {
     _stretch() {
       const start = Math.max(this._nextGate, this._last.at + 1.3), end = start + STARE;
       this._item("gate", 0, distance(start), 0, 0, 0);
-      const side = this._random(2) ? this._side() : 0;
+      const side = this._random(3) ? this._side() : 0;
       if (side) {
         this._rows.push({ at: start + .85, lane: side, act: "steer" },
           { at: start + 2.45, lane: 0, act: "steer" });
@@ -160,7 +160,7 @@ const LookOutWorld = (() => {
       this._item("gate", 0, distance(end), 0, 0, 1);
       this._nextGate = start + 36 + this._random(4);
       // The drops pull in the carrots of all three lanes, so the eyes can rest in the middle.
-      this._last = { at: end + 1.6, lane: 0, delay: BACK_LEFT, drops: true };
+      this._last = { at: end + 1.1, lane: 0, delay: BACK_LEFT, drops: true };
       this._row({ ...feast, drops: true }, 0, 1, this._last.at);
     }
 
@@ -203,7 +203,7 @@ const LookOutWorld = (() => {
         const t = i / 10;
         this._item("gold", 0, distance(at + t * FLIGHT), .82 + 4 * HIGH * t * (1 - t));
       }
-      this._last = { at: at + FLIGHT, lane: 0, delay: BLINK_MAX };
+      this._last = { at: at + FLIGHT, lane: 0, delay: BLINK_MAX, blink: true };
     }
 
     /** The road turns to one side. Look there in time, or run into the sign. */
@@ -292,7 +292,9 @@ const LookOutWorld = (() => {
       const r = this.runner;
       this._flying = true;
       this._slide = r.duck = 0;
-      r.grounded = false; r.vy = FLOAT * FLIGHT / 2;
+      // After a late blink the flight is shorter, so that it always ends at the same place.
+      const late = Math.max(0, (this.distance - this._lens) / this.speed);
+      r.grounded = false; r.vy = FLOAT * (FLIGHT - late) / 2;
       // Take all the gold along, wherever in the window the blink came.
       for (const i of this.items) if (i.kind === "gold" && i.z > this._lens && i.z < this._lens + 1.1 * FLIGHT * this.speed) i.pulled = true;
       this._emit("fly");
@@ -391,7 +393,7 @@ const LookOutWorld = (() => {
           }
         }
       }
-      r.duck = this._dropping || this.distance <= this._wand ? 1 : Math.min(1, this._slide / .06);
+      r.duck = this._dropping || (r.grounded && this.distance <= this._wand) ? 1 : Math.min(1, this._slide / .06);
     }
 
     _pick(item) {

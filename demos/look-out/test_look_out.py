@@ -141,6 +141,14 @@ def test_the_finger_follows_after_a_crash_and_on_the_last_life(play):
     page.wait_for_function("stage.chase > .9")
 
 
+def test_title_survives_broken_storage(play):
+    page, _ = play()
+    page.evaluate("localStorage.setItem('look-out-hinted', 'null'); localStorage.setItem('look-out-best', '-Infinity')")
+    page.reload()
+    page.wait_for_function("mode === 'start'")
+    assert page.evaluate("[best, JSON.stringify(hinted)]") == [0, "{}"]
+
+
 def test_best_run_is_marked_on_the_road(play):
     page, source = play()
     page.evaluate("best = 25")

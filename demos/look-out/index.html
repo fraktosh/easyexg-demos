@@ -47,7 +47,7 @@
   #say { position: absolute; left: 50%; top: calc(2.2vh + 62px); translate: -50% 0; width: min(560px, 90vw); text-align: center; font-size: clamp(32px, 4.2vw, 54px); line-height: 1.04; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; pointer-events: none; }
   #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
   #say.gone { opacity: 0; transition: opacity .35s; }
-  #timer { position: absolute; left: 50%; top: calc(2.2vh + 62px + clamp(44px, 5.6vw, 74px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
+  #timer { position: absolute; left: 50%; top: calc(2.2vh + 62px + clamp(48px, 6vw, 80px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
   #timer i { display: block; height: 100%; margin: auto; border-radius: 99px; background: #ffd23c; width: calc(100% * var(--left, 1)); }
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
   @media (max-width: 1080px) { #optician { display: none; } }
@@ -96,7 +96,7 @@ function write(node, text, sticker) {
 
 const optician = Peeps.into($("optician"), { body: "BlazerBlackTee", hair: "Bun", face: "Smile", accessory: "GlassRoundThick", skin: "#8f5838", shirt: "#fffdf8", ink: "#1c1433", white: "#fffdf8" }, "-10 -70 900 1180");
 
-let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Number(localStorage.getItem("look-out-best")) || 0, crashes = {}, stareFor = 1, beaten = false;
+let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Math.max(0, parseInt(localStorage.getItem("look-out-best")) || 0), crashes = {}, stareFor = 1, beaten = false;
 let lid = 0, blinkAt = -1, checked = false, wrong = 0, looked = null, swapping = false, flip = Exg.query.get("flip") === "1", sayTimer;
 const sound = new LookOutSound();
 try { stage = new LookOutStage($("stage"), { reduced }); } catch { chart("", "", "This browser cannot draw the game", "It needs WebGL 2.", "", "Try a current Chrome, Firefox or Safari"); }
@@ -116,6 +116,9 @@ function say(text, seconds) {
   node.classList.add(text ? "pop" : "gone");
   if (seconds) sayTimer = setTimeout(() => node.classList.add("gone"), 1000 * seconds);
 }
+
+/** Nothing may hide the words "Don't blink!". */
+const cheer = (text, seconds) => { if (world.stare === null) say(text, seconds); };
 
 const fresh = lessons => new LookOutWorld({ seed: SEED || 1 + Math.floor(Math.random() * 1e9), lessons });
 const learned = () => localStorage.getItem("look-out-learned") === "1";
@@ -178,15 +181,16 @@ function tell(e) {
   if (e.type === "crash" && item) { const n = (crashes[item.kind] || 0) + 1; delete crashes[item.kind]; crashes = { [item.kind]: n, ...crashes }; }  // the last one first
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
-  if (e.type === "heal" && world.stare === null) say(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
-  if (e.type === "pick" && e.kind === "drops") say("Carrot magnet!", 1);
-  if (e.type === "saved" && mode === "run") say("Phew!", .7);
-  if (e.type === "stage" && mode === "run" && e.n > 1) say("Faster!", .8);
+  if (e.type === "heal") cheer(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
+  if (e.type === "pick" && e.kind === "drops") cheer("Carrot magnet!", 1);
+  if (e.type === "saved" && mode === "run") cheer("Phew!", .7);
+  if (e.type === "stage" && mode === "run" && e.n > 1) cheer("Faster!", .8);
   if (e.type === "over") finish();
 }
 
 // The lessons leave these out, so each one gets a word the first two times.
-const HINTS = { turn: "Look where the arrows point", lens: "Blink to bounce" }, hinted = JSON.parse(localStorage.getItem("look-out-hinted") || "{}");
+const HINTS = { turn: "Look where the arrows point", lens: "Blink to bounce" }, hinted = {};
+try { Object.assign(hinted, JSON.parse(localStorage.getItem("look-out-hinted"))); } catch {}
 let hint = 0;
 function drawHint() {
   const item = world.items.find(i => HINTS[i.kind] && !i.passed && i.z > world.distance);
@@ -233,7 +237,7 @@ function frame(now) {
   if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);
   if (mode === "run" || mode === "learn") drawHud();
   if (mode === "run") drawHint();
-  if (mode === "run" && !beaten && world.distance > best) { beaten = true; say("Your best run!", 1.2); sound.event({ type: "stage" }); }
+  if (mode === "run" && !beaten && world.distance > best) { beaten = true; cheer("Your best run!", 1.2); sound.event({ type: "stage" }); }
   document.body.classList.toggle("stare", mode === "run" && world.stare !== null);
   if (world.stare !== null) $("timer").style.setProperty("--left", (world.stare / stareFor).toFixed(3));
   const age = now - blinkAt;
@@ -297,7 +301,7 @@ if (stage) Exg.start({
   },
   onLost() {
     if (mode === "run") keepBest();
-    eyes = null; enter("wait"); scene = "front"; world ||= fresh(true); say("");
+    eyes = null; enter("wait"); scene = "front"; world = fresh(true); say("");
     chart("LOOK", "OUT", "No signal from your eyes", "Start the simulator with exgsim\u00a0\u2011\u2011mode\u00a0eog, or connect the board.", "", "Waiting for a signal");
   },
   onSample(i, uV, t) { if (i === 0 && eyes) for (const e of eyes.push(uV, t)) if (!document.hidden) act(e); },

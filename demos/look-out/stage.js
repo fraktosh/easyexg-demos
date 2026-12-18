@@ -710,7 +710,7 @@ void main() {
     }
 
     runner(r, phase) {
-      const sit = this.sit, duck = clamp(r.duck) * (1 - sit), height = r.y * (1 - sit);
+      const sit = this.sit, duck = clamp(r.duck) * (1 - sit), height = r.y * (1 - smooth(clamp(sit * 2.5)));
       const air = clamp(height * 3), step = 1 - max(air, duck, sit);
       const bounce = .072 * sin(phase) ** 2 * step;
       const land = max(0, 1 - this.land * 5), jump = max(0, 1 - this.jump * 5);
@@ -757,7 +757,8 @@ void main() {
           if (i < count - 1) this.part(m.box, C.red, foot, .35, gap / 2, .12, .15, gap, 2.6);
         }
         this.part(m.panel, C.paper, 0, 1.562, 0, 2, 2.076, .25, 3.8);
-        for (let row = 1; row <= 4; row++) {
+        // Only the first board of a long row has letters. The others would show stripes.
+        for (let row = 1; row <= (i ? 0 : 4); row++) {
           const size = row === 1 ? .61 : row === 2 ? .367 : row === 3 ? .241 : .17;
           const y = row === 1 ? 2.138 : row === 2 ? 1.534 : row === 3 ? 1.12 : .809;
           for (let j = 0; j < row; j++) {
@@ -834,9 +835,9 @@ void main() {
       const m = this.m, pulse = this.reduced ? 0 : .05 * sin(this.motion * 9);
       this.shadow(x, z, 2.3, 2.1);
       this.push(x, .34, z, 0, 0, 0, 1 + pulse, 1, 1 + pulse);
-      this.part(m.ball, C.drops, 0, -.1, 0, 1.7, .3, 1.7, 3);
-      this.part(m.hoop, C.paper, 0, .08, 0, 2.1, 2.1, 2.6, 3.4, 0, 0, PI / 2);
-      this.part(m.ball, C.glint, -.45, .06, -.3, .4, .05, .22, 0, 0, .6);
+      this.part(m.mound, C.drops, 0, -.04, 0, 2, .34, 2, 3);
+      this.part(m.hoop, C.paper, 0, .03, 0, 2.14, 2.14, 2.6, 3.4, 0, 0, PI / 2);
+      this.part(m.ball, C.glint, -.45, .12, -.3, .4, .05, .22, 0, 0, .6);
       this.pop();
     }
 
@@ -1040,7 +1041,8 @@ void main() {
     /** Something taller beside the road: a tree, a cactus or a street lamp. Quiet colours, because a bright one would steer. */
     plant(x, z, side, r) {
       const m = this.m, { bush, hill, petal } = this.palette, change = abs(2 * this.fade - 1);
-      const size = (.85 + .35 * r) * smooth(this.fade < 1 ? change : 1);
+      // Seen from the front the chart hides the crowns, and bare trunks would hang out of it.
+      const size = (.85 + .35 * r) * smooth(this.fade < 1 ? change : 1) * (1 - this.camera.face);
       if (size < .02) return;
       this.shadow(x, z, 1.5 * size, .8 * size);
       this.push(x, 0, z, 0, 0, 0, size * this.camera.round, size, size);
@@ -1094,7 +1096,7 @@ void main() {
 
     gate(z, end) {
       const m = this.m;
-      const height = min(4.8, .354 / this.camera.fy) + 6 * smooth(clamp((11 - z) / 11));
+      const height = min(4.8, .3 / this.camera.fy) + 6 * smooth(clamp((11 - z) / 11));
       for (let side = -1; side <= 1; side += 2) {
         this.part(m.tube, C.ink, side * 4.45, height / 2, z, .211, height, .211, 2.5);
         this.part(m.tube, C.lens, side * 4.45, .37, z, .425, .74, .425, 2.4);

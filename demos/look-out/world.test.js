@@ -246,6 +246,24 @@ test("a blink near the contact lens ends in a long flight with all the gold, no 
   }
 });
 
+test("a late blink at the lens still flies and lands at the same place, and nobody ducks in the air", () => {
+  const landing = late => {
+    const w = new World({ seed: 5 }), r = w.runner;
+    const lens = () => w.items.find(i => i.kind === "lens" && i.z > w.distance);
+    until(w, () => !w.drops && lens() && lens().z - w.distance < .1 * w.speed, true, 90);
+    const { z } = lens();
+    until(w, () => w.distance - z >= late * w.speed);
+    w._wand = w.distance + 30;  // as if a wand in another lane were still ahead
+    w.blink(.2);
+    w.tick(1 / 60);
+    assert.ok(!r.grounded && !r.duck);
+    until(w, () => r.grounded);
+    return (w.distance - z) / w.speed;
+  };
+  assert.ok(Math.abs(landing(0) - 1.5) < .04);
+  assert.ok(Math.abs(landing(.2) - 1.5) < .04);
+});
+
 test("corners: a look turns, a late look saves, no look crashes and the runner turns alone", () => {
   for (const mode of ["early", "late", "never"]) {
     const w = new World({ seed: 2 });
@@ -338,7 +356,7 @@ test("speed, stages, drops, signs and the renderer's moving window", () => {
           if (lanes === 1) bonus = true;
           else {
             assert.equal(lanes, 3);
-            assert.ok(w.time >= 40);
+            assert.ok(w.time >= 15);
             full = true;
           }
         }
