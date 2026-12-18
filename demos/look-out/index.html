@@ -110,9 +110,10 @@ function chart(one, two, three, four, five, tag) {
 function say(text, seconds) {
   clearTimeout(sayTimer);
   const node = $("say");
+  if (!text) return node.classList.add("gone");  // the words stay in the pill while it fades
   node.classList.remove("pop", "gone");
   node.textContent = text; void node.offsetWidth;
-  node.classList.add(text ? "pop" : "gone");
+  node.classList.add("pop");
   if (seconds) sayTimer = setTimeout(() => node.classList.add("gone"), 1000 * seconds);
 }
 
