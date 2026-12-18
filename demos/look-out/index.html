@@ -166,7 +166,7 @@ function finish() {
   const metres = Math.floor(world.distance), first = best === 0, record = keepBest(), [kind, n] = Object.entries(crashes).sort((a, b) => b[1] - a[1])[0] || [];
   enter("over"); scene = "over"; say("");
   const why = !kind ? "" : n === 1 ? `You ran into ${NAMES[kind][0]}.` : `${NAMES[kind][1]} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
-  chart(String(metres), "", record && !first ? "metres. Your best run yet!" : "metres", `${why} ${world.carrots} ${world.carrots === 1 ? "carrot" : "carrots"} eaten.`.trim(), record ? "" : `Your best run is ${best} metres.`, "Blink twice to run again");
+  chart(String(metres), "", record && !first ? "metres. Your best run yet!" : "metres", `${why} ${world.carrots || "No"} ${world.carrots === 1 ? "carrot" : "carrots"} eaten.`.trim(), record ? "" : `Your best run is ${best} metres.`, "Blink twice to run again");
   optician.face(record ? "SmileTeeth" : "Concerned");
 }
 

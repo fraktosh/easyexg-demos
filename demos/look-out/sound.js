@@ -139,6 +139,8 @@ const LookOutSound = (() => {
         this._tone(at, hz * 1.04, i % 2 ? .22 : .46, .14, hz, "triangle", out);
       }
       if (!i || i === (b && bar % 2 ? 5 : 4)) this._tone(at, 112, .24, .16, 43, "sine", out);
+      // The last life: a heart beats along, lub-dub.
+      if (this._last && i % 4 < 2) this._tone(at, i % 4 ? 98 : 82, .19, i % 4 ? .11 : .17, 52, "triangle", out);
       if (i % 2 || accent < .38) {
         const level = (i % 2 ? .06 : .027) * (.8 + .4 * accent);
         this._noise(at, 8200, 4600, .09, level, .006, .22, out);
@@ -195,6 +197,7 @@ const LookOutSound = (() => {
       const pace = run ? world.speed / slow : 9;
       this._target = 112 + 36 * Math.max(0, Math.min(1, (pace - 9) / 8));
       this._feel(run && world.phase === "close", run && world.drops > 0, slow);
+      this._last = run && world.lives === 1;
       if (scene === this._scene) {
         if (this._next < this._ctx.currentTime + .08) this._schedule();
         return;

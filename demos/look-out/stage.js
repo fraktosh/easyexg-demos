@@ -8,7 +8,7 @@ const LookOutStage = (() => {
   const C = {
     ink: "#1c1433", paper: "#fffdf8", iris: "#19a7a0", lid: "#f3a58a", red: "#ff4f6d",
     carrot: "#ff7a1a", gold: "#ffd23c", leaf: "#1f9d63", onion: "#f6b93b", stripe: "#e0902a",
-    drops: "#37c3e6", sign: "#ffe14d", glint: "#ffffff", lens: "#393055",
+    drops: "#37c3e6", sign: "#ffe14d", glint: "#ffffff", lens: "#393055", crease: "#c9705a",
   };
   const worlds = [
     { sky: "#b3a1f7", road: "#8f7ae6", seam: "#a08cf0", ground: "#6f58cc",
@@ -494,6 +494,7 @@ void main() {
       this.scene = "";
       this.crash = this.land = this.jump = this.save = 10;
       this.whip = this.punch = this.wave = this.burst = this.broken = this.flight = 10;
+      this.chase = this.chaser = 0;  // how close the finger is, and its place across the road
       this.bend = null;  // the last corner: its side, and where it was
       this.heading = this.nudge = 0;
       this.best = 0;     // where the best run ended. The page sets it
@@ -1129,6 +1130,51 @@ void main() {
       }
     }
 
+    /** Every eye's nightmare: a finger. It shows up at the start and after a crash, follows closely on the last life, and gets its poke at the end. */
+    finger(world, scene, dt) {
+      const r = world.runner, still = this.reduced, round = this.camera.round;
+      const hunting = scene === "run" && world.phase !== "over" && !world.lesson;
+      const close = !hunting ? 0 : this.crash < 1.5 || world.time < 1.9 ? 1 : world.lives === 1 ? .93 : 0;
+      this.chase = mix(this.chase, close, 1 - Math.exp(-dt * (close ? 7 : 2.6)));
+      this.chaser = mix(this.chaser, r.x, 1 - Math.exp(-dt * 5));
+      if (this.sit > .9) {
+        // Tap, tap on the head. Beside the text there is room for it only on a wide screen.
+        if (this.width / this.height < 1.6) return;
+        const tap = still ? 0 : abs(sin(this.clock * 2.6)), come = still ? 1 : smooth(clamp((this.crash - 1.6) / .5));
+        if (!come) return;
+        this.push(r.x, 1.62 + .34 * tap + 4 * (1 - come), 0, 0, this.turn + PI);
+        this.push(0, 0, 0, .3 - .05 * tap, 0, PI / 2);
+        this.hand();
+        this.pop();
+        this.pop();
+      } else if (this.chase > .02) {
+        const jab = still ? 0 : max(0, sin(this.clock * 7.5)) ** 3, sway = still ? 0 : .07 * sin(this.clock * 5);
+        const tip = mix(-6.5, -.98, this.chase) + .2 * jab;
+        this.shadow(this.chaser, tip - 1.5, .9, 3);
+        this.push(this.chaser, .62 + .1 * jab, tip, 0, sway - .1 * (this.chaser - r.x), -.05, round, 1, 1);
+        this.hand();
+        this.pop();
+      }
+    }
+
+    /** A hand that points along +z. The tip of the finger is at 0. */
+    hand() {
+      const m = this.m, skin = C.lid;
+      this.part(m.mound, skin, 0, 0, -.33, .56, .52, .8, 3.7);
+      this.rod(skin, 0, 0, -.4, 0, .06, -1.25, .55, 3.7);
+      this.part(m.mound, skin, 0, .06, -1.27, .64, .62, .6, 3.7);
+      this.rod(skin, 0, .06, -1.25, 0, .14, -2.5, .62, 3.7);
+      this.push(0, .235, -.41, 0, 0, .02);
+      this.part(m.mound, C.red, 0, 0, 0, .43, .2, .62, 2.6);
+      this.part(m.ball, C.glint, -.1, .085, .04, .07, .03, .24);
+      this.pop();
+      for (let i = 0; i < 3; i++) this.part(m.panel, C.crease, 0, .375 + .01 * i, -1.16 - .12 * i, i === 1 ? .34 : .24, .03, .035);
+      for (let i = 0; i < 3; i++) this.part(m.mound, skin, .68 + .56 * i, -.05, -2.1 - .12 * i, .64, .7, .9, 3.7);
+      this.rod(skin, -.95, -.1, -2.9, -.62, -.1, -1.95, .55, 3.7);
+      this.part(m.mound, skin, -.6, -.1, -1.9, .56, .52, .66, 3.7);
+      this.part(m.mound, skin, .45, .05, -3.1, 2.3, 1, 2, 3.7);
+    }
+
     effects(world, dt) {
       const r = world.runner, x = r.x, y = r.y + 1, m = this.m;
       const p = this.camera;
@@ -1243,6 +1289,8 @@ void main() {
         this.crumbs.fill(0);
         this.fadingGold.clear();
         this.crash = this.land = this.jump = this.save = this.burst = this.wave = this.flight = 10;
+        this.chase = 0;
+        this.chaser = r.x;
         this.nextPeek = 9;
         this.peek = -1;
         this.shoulder = 1;
@@ -1291,6 +1339,7 @@ void main() {
       const aside = (.375 - .035 * this.sit) * p.face * smooth(clamp((this.width / this.height - 1.3) / .4));
       p.dx = aside + .011 * shake * sin(108 * this.crash);
       p.base += shake * .013 * cos(84 * this.crash);
+      p.base -= .065 * smooth(clamp(this.chase)) * (1 - p.face);  // room for the finger
       if (!this.reduced) p.base += .003 * cos(2 * phase) * (1 - p.face);
       return phase;
     }
@@ -1312,6 +1361,7 @@ void main() {
       const pull = scene === "run" && world.phase === "run" ? .6 * (gaze - r.lane) : 0;
       this.nudge = mix(this.nudge, max(-.6, min(.6, pull)), min(1, dt * 16));
       this.runner(r, phase);
+      this.finger(world, scene, dt);
       this.effects(world, dt);
 
       const gl = this.gl, u = this.solid, sky = this.background;

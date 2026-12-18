@@ -32,7 +32,7 @@ const runner = {
 const world = {
   time: read("t", 3), speed: read("speed", 12), distance: 0, runner, items: [],
   stage: read("stage", 1), stare: null, slow: 1, drops: read("drops"),
-  phase: scene === "over" ? "over" : query.get("phase") || "run",
+  phase: scene === "over" ? "over" : query.get("phase") || "run", lives: read("lives", 3), lesson: null,
 };
 const start = world.time * world.speed;
 const layout = [
@@ -126,6 +126,7 @@ if (event) {
   stage.event({ type: event, x: runner.x, y: .82, z: world.distance });
 }
 if (event || stare === "broken" || stare === "held") draw(read("age", .14));
+if (query.has("chase")) { stage.chase = read("chase"); stage.chaser = runner.x; stage.clock = read("clock"); draw(0); }
 if (read("play")) requestAnimationFrame(animate);
 </script>
 </body>

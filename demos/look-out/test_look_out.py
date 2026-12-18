@@ -127,6 +127,20 @@ def test_new_things_are_explained_twice(play):
     assert texts == ["Blink to bounce", "Blink to bounce", ""]
 
 
+def test_the_finger_follows_after_a_crash_and_on_the_last_life(play):
+    page, source = play()
+    run(page, source)
+    page.wait_for_function("stage.chase > .9")  # it chases the runner into the game
+    page.evaluate("""() => { world.items = []; world.time = 5; world.lives = 2; stage.crash = 10; world.tick = () => {}; }""")
+    page.wait_for_function("stage.chase < .05")
+    page.evaluate("world.lives = 1")
+    page.wait_for_function("stage.chase > .9")
+    page.evaluate("world.lives = 2")  # a new eye
+    page.wait_for_function("stage.chase < .05")
+    page.evaluate("stage.event({ type: 'crash' })")
+    page.wait_for_function("stage.chase > .9")
+
+
 def test_best_run_is_marked_on_the_road(play):
     page, source = play()
     page.evaluate("best = 25")
