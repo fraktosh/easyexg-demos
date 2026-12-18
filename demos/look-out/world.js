@@ -562,7 +562,7 @@ const LookOutWorld = (() => {
         }
       }
       for (const item of this.items) {
-        if (item.kind !== "finger" || item.down || item.z > this.distance + 1.2 * this.speed) continue;
+        if (item.kind !== "finger" || item.down || item.z > this.distance + 1.2 * this.speed / this.slow) continue;
         item.down = true;
         this._emit("stab", { id: item.id, lane: item.lane });
       }

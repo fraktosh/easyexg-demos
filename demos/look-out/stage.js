@@ -1170,7 +1170,7 @@ void main() {
       const lift = 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
       this.push(x, mix(2.1 + bob, jolt, down) + lift, z, 0, PI);
       this.push(0, 0, 0, .1 * lean, 0, PI / 2, 1.75, 1.75, 1.75);
-      this.digit(5);
+      this.digit(10);
       this.pop();
       this.pop();
       if (since > .18 && since < .55) {
