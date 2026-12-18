@@ -158,7 +158,7 @@ function begin(lessons) {
   drawHud();
 }
 
-const NAMES = { chart: ["an eye chart", "Eye charts"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"], wall: ["a corner", "Corners"] };
+const NAMES = { chart: ["an eye chart", "Eye charts"], finger: ["a finger", "Fingers"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"], wall: ["a corner", "Corners"] };
 function keepBest() {
   const metres = Math.floor(world.distance), record = metres > best;
   if (record) localStorage.setItem("look-out-best", best = metres);

@@ -89,7 +89,7 @@ function checkRoad(w) {
         `missed carrot ${item.id} at ${w.time}`);
     }
     if (dz > item.length || !item.length || Math.abs(item.x - r.x) > 1.5) continue;
-    assert.notEqual(item.kind, "chart");
+    assert.ok(item.kind !== "chart" && item.kind !== "finger");
     assert.ok(item.kind !== "wall" || item.passed);
     if (item.kind === "onion") assert.ok(r.y > 1.1);
     if (item.kind === "mascara") assert.ok(r.grounded && r.duck > .9);
@@ -262,6 +262,25 @@ test("a late blink at the lens still flies and lands at the same place, and nobo
   };
   assert.ok(Math.abs(landing(0) - 1.5) < .04);
   assert.ok(Math.abs(landing(.2) - 1.5) < .04);
+});
+
+test("fingers come after 45 seconds and stab once, long before the runner is there", () => {
+  let stabs = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const w = new World({ seed }), seen = new Set();
+    until(w, () => {
+      for (const e of w.takeEvents()) {
+        if (e.type !== "stab") continue;
+        const item = w.items.find(i => i.id === e.id);
+        assert.ok(w.time > 40 && !seen.has(e.id) && item.lane === e.lane);
+        assert.ok((item.z - w.distance) / w.speed > 1.1);
+        seen.add(e.id); stabs++;
+      }
+      return w.time >= 100;
+    }, true, 101);
+    assert.equal(w.lives, 3);
+  }
+  assert.ok(stabs >= 40);
 });
 
 test("corners: a look turns, a late look saves, no look crashes and the runner turns alone", () => {
@@ -633,17 +652,17 @@ test("200 seeds with missed movements, early returns and natural blinks", () => 
     times.sort((a, b) => a - b);
     const median = (times[99] + times[100]) / 2;
     const deaths = crashes.filter(c => c.fatal);
-    const [charts, onions, wands, corners] = ["chart", "onion", "mascara", "wall"].map(k => deaths.filter(c => c.kind === k).length);
+    const [charts, fingers, onions, wands, corners] = ["chart", "finger", "onion", "mascara", "wall"].map(k => deaths.filter(c => c.kind === k).length);
     const counts = new Map();
     for (const { phrase } of crashes) {
       phrases.add(phrase);
       counts.set(phrase, (counts.get(phrase) || 0) + 1);
     }
     const worst = Math.max(...counts.values());
-    console.log(level.name, { median: median.toFixed(1), charts, onions, wands, corners, worst });
+    console.log(level.name, { median: median.toFixed(1), charts, fingers, onions, wands, corners, worst });
     const [low, high] = { beginner: [40, 110], casual: [100, 230], good: [180, 400] }[level.name];
     assert.ok(median > low && median < high);
-    assert.equal(charts + onions + wands + corners, 200);
+    assert.equal(charts + fingers + onions + wands + corners, 200);
     assert.ok(crashes.length >= 600);
     assert.ok(worst <= 3 * crashes.length / phrases.size);
   }

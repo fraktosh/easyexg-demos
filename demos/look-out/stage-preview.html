@@ -66,6 +66,12 @@ if (query.has("lens")) {
   layout.push(["lens", 0, read("lens")]);
   for (let i = 1; i <= 9; i++) layout.push(["gold", 0, read("lens") + i * 1.8, .82 + 16.8 * i / 10 * (1 - i / 10)]);
 }
+// ?poke=14 shows three fingers: 14 m ahead, and further away.
+if (query.has("poke")) {
+  layout.length = 0;
+  const at = read("poke");
+  layout.push(["finger", 0, at, 0, 1.2, 1], ["finger", 1, at, 0, 1.2, 2], ["finger", -1, at + 17, 0, 1.2, 3], ["chart", 1, at + 34, 0, 1.2], ["finger", 0, at + 34, 0, 1.2, 4]);
+}
 layout.sort((a, b) => a[2] - b[2]);
 const period = Math.max(65, world.speed * 6);
 for (let repeat = 0; repeat < 2; repeat++) {

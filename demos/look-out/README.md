@@ -22,9 +22,9 @@ sneakers, and it looks where you look.
 | Do not blink between the big eye and the big glasses | Eats golden carrots, and 15 more at the end |
 | Blink twice on the chart | Starts the game |
 
-A giant finger is after you. You have three lives, and on the last one the finger follows right behind. Carrots are good
-for the eyes: a full carrot meter mends an eye, or gives you sunglasses that take one hit. Eye drops pull in the carrots
-of all three lanes for 6 seconds, so your eyes can rest in the middle.
+A giant finger is after you, and later more of them stab the road ahead. You have three lives, and on the last one the
+finger follows right behind. Carrots are good for the eyes: a full carrot meter mends an eye, or gives you sunglasses
+that take one hit. Eye drops pull in the carrots of all three lanes for 6 seconds, so your eyes can rest in the middle.
 
 **Signal:** EOG (the electrical field of the eyes), one channel.
 

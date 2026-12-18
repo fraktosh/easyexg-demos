@@ -170,9 +170,11 @@ const LookOutWorld = (() => {
       this._rows.push({ at, lane, act });
       if (row.corner) return this._corner(lane, at);
       if (row.lens) return this._spring(at);
+      // From 45 s on, giant fingers stand in for some of the short charts.
+      const block = at > 45 && row.charts && !row.length && !row.narrow && !this._random(3) ? "finger" : "chart";
       for (const side of row.charts || []) {
         const length = row.narrow ? pace(at) * 1.1 : row.length || CHART.length;
-        this._item("chart", side * mirror || 0, z - CHART.length / 2, 0, length);
+        this._item(block, side * mirror || 0, z - CHART.length / 2, 0, length);
       }
       if (row.narrow) this._item("chart", -mirror, distance(at + .5), 0, pace(at) * .6);
       if (row.onions) for (const side of row.onions) this._item("onion", side, z - .45, 0, .9);
@@ -439,7 +441,7 @@ const LookOutWorld = (() => {
 
     _blocked({ kind, z }) {
       const r = this.runner;
-      if (kind === "wall") return true;
+      if (kind === "wall" || kind === "finger") return true;
       if (kind === "chart") return r.y < CHART.height;
       if (kind === "onion") return z !== this._onion && r.y < ONION - .15 && r.vy <= 0;
       return !this._dropping && (r.y > 0 || 1.9 - r.duck * (1.9 - CROUCH) > WAND);
@@ -558,6 +560,11 @@ const LookOutWorld = (() => {
           const success = row.act === "steer" ? row.collected : !this._failed;
           this._teach(LESSONS.indexOf(this.lesson) + (success ? 1 : 0));
         }
+      }
+      for (const item of this.items) {
+        if (item.kind !== "finger" || item.down || item.z > this.distance + 1.2 * this.speed) continue;
+        item.down = true;
+        this._emit("stab", { id: item.id, lane: item.lane });
       }
       this._fill();
     }

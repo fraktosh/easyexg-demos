@@ -443,7 +443,7 @@ void main() {
       carrot: new Batch(lathe([[-.5, 0], [-.47, .09], [.31, .5], [.43, .48], [.5, .32], [.5, 0]], 16), 128),
       onion: new Batch(lathe([[-.5, 0], [-.47, .25], [-.37, .41], [-.2, .49], [0, .5],
         [.15, .45], [.31, .26], [.42, .1], [.5, .055], [.5, 0]], 32), 64),
-      mound: new Batch(sphere(36), 160),
+      mound: new Batch(sphere(36), 256),
       left: new Batch(ribbon(-1), 2), right: new Batch(ribbon(1), 2),
       star: new Batch(disc(10, true), 64), arrow: new Batch(disc(3), 12),
     };
@@ -692,7 +692,7 @@ void main() {
       const straight = !this.reduced && this.scene === "run" && world.phase === "run" &&
         world.stare == null && !side && abs(gaze) < .2 && !r.duck && r.grounded;
       if (straight && world.time >= this.nextPeek) {
-        const clear = !world.items.some(i => (i.kind === "chart" || i.kind === "onion" || i.kind === "mascara")
+        const clear = !world.items.some(i => (i.kind === "chart" || i.kind === "finger" || i.kind === "onion" || i.kind === "mascara")
           && i.z + i.length >= world.distance && i.z < world.distance + 2 * world.speed);
         if (clear) {
           if (this.peek < 0) this.peek = world.time;
@@ -1008,6 +1008,7 @@ void main() {
         const t = this.motion * 3.4 + item.z * .413;
         switch (item.kind) {
           case "chart": this.chart(x, z, item.length, v); break;
+          case "finger": this.poke(x, z + item.length / 2, v, world.speed / world.slow); break;
           case "onion": this.onion(x, z + item.length / 2, v); break;
           case "mascara": this.mascara(x, y, z + item.length / 2); break;
           case "decoy": this.sign(x, z, item.lane, v); break;
@@ -1159,18 +1160,45 @@ void main() {
       }
     }
 
-    /** A hand that points along +z. The tip of the finger is at 0. */
-    hand() {
+    /** A finger that hovers over a lane and stabs the road 1.2 s before the runner gets there. */
+    poke(x, z, v, speed) {
+      const m = this.m, since = 1.4 - z / speed, down = this.reduced ? 1 : clamp(since / .2) ** 2;
+      const bob = .22 * sin(this.motion * 5 + v) * (1 - down), lean = x < 0 || (!x && v % 2) ? -1 : 1;
+      const jolt = .16 * max(0, 1 - abs(since - .27) / .07);
+      this.shadow(x, z, 1.2 + .9 * down, .8 + .5 * down);
+      this.part(m.hoop, C.red, x, .03, z, 2, 2, 1.4, 2, 0, 0, PI / 2);
+      const lift = 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
+      this.push(x, mix(2.1 + bob, jolt, down) + lift, z, 0, PI);
+      this.push(0, 0, 0, .1 * lean, 0, PI / 2, 1.75, 1.75, 1.75);
+      this.digit(5);
+      this.pop();
+      this.pop();
+      if (since > .18 && since < .55) {
+        const t = (since - .18) / .37;
+        for (let i = 0; i < 7; i++) {
+          const a = i * TAU / 7, size = .42 * (1 - t);
+          this.part(m.ball, this.palette.petal, x + cos(a) * (.6 + t), .12 + .4 * t, z - .3 + sin(a) * (.4 + .6 * t), size, size, size);
+        }
+      }
+    }
+
+    /** A finger that points along +z, with its tip at 0. */
+    digit(length) {
       const m = this.m, skin = C.lid;
       this.part(m.mound, skin, 0, 0, -.33, .56, .52, .8, 3.7);
       this.rod(skin, 0, 0, -.4, 0, .06, -1.25, .55, 3.7);
       this.part(m.mound, skin, 0, .06, -1.27, .64, .62, .6, 3.7);
-      this.rod(skin, 0, .06, -1.25, 0, .14, -2.5, .62, 3.7);
+      this.rod(skin, 0, .06, -1.25, 0, .14, -length, .62, 3.7);
       this.push(0, .235, -.41, 0, 0, .02);
       this.part(m.mound, C.red, 0, 0, 0, .43, .2, .62, 2.6);
       this.part(m.ball, C.glint, -.1, .085, .04, .07, .03, .24);
       this.pop();
       for (let i = 0; i < 3; i++) this.part(m.panel, C.crease, 0, .375 + .01 * i, -1.16 - .12 * i, i === 1 ? .34 : .24, .03, .035);
+    }
+
+    hand() {
+      const m = this.m, skin = C.lid;
+      this.digit(2.5);
       for (let i = 0; i < 3; i++) this.part(m.mound, skin, .68 + .56 * i, -.05, -2.1 - .12 * i, .64, .7, .9, 3.7);
       this.rod(skin, -.95, -.1, -2.9, -.62, -.1, -1.95, .55, 3.7);
       this.part(m.mound, skin, -.6, -.1, -1.9, .56, .52, .66, 3.7);
