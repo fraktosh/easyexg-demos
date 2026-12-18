@@ -14,7 +14,7 @@
   #widget { position: absolute; left: 28px; bottom: 28px; width: 470px; transform-origin: 0 100%; scale: var(--size, 1); display: grid; grid-template-columns: 122px 1fr; gap: 4px 18px; align-items: center;
             background: var(--plate); border-radius: 20px; padding: 16px 22px 18px 16px; }
   body.right #widget { left: auto; right: 28px; transform-origin: 100% 100%; } body.top #widget { bottom: auto; top: 28px; transform-origin: 0 0; } body.top.right #widget { transform-origin: 100% 0; }
-  #ghost { grid-row: 1 / 4; width: 122px; overflow: visible; }
+  #face { grid-row: 1 / 4; width: 122px; overflow: visible; }
   .line { display: flex; align-items: baseline; gap: 8px; }
   #hr { font-size: 60px; font-weight: 800; line-height: 1; } .unit { font-size: 18px; color: var(--dim); } #mood { margin-left: auto; font-size: 25px; font-weight: 700; }
   #track { height: 18px; border-radius: 9px; background: #ffffff24; overflow: hidden; } #fill { height: 100%; width: 100%; border-radius: 9px; background: var(--blood); transform: translateX(-100%); transition: transform .5s; }
@@ -24,22 +24,23 @@
   body.top #alert { bottom: auto; top: calc(100% + 12px); } #alert span { font-size: 20px; font-weight: 600; }
   .scared #alert { opacity: 1; translate: 0 0; } .scared #widget { animation: shake .09s linear 9; }
   @keyframes shake { 0%, 100% { translate: 0 0; } 25% { translate: -5px 3px; } 75% { translate: 5px -3px; } }
-  #ghost .body { transform-origin: 60px 80px; } #ghost .body.beat { animation: beat .4s ease-out; } @keyframes beat { 25% { scale: 1.07; } }
+  #face .body { transform-origin: 60px 80px; } #face .body.beat { animation: beat .4s ease-out; } @keyframes beat { 25% { scale: 1.07; } }
+  #boo { position: absolute; z-index: -1; right: 24px; bottom: 100%; width: 76px; translate: 0 100%; transition: translate .3s cubic-bezier(.3, 1.6, .5, 1) .1s; } .scared #boo { translate: 0 9px; } .top #boo { display: none; }
 </style>
 </head>
 <body>
 <div id="widget">
-  <div id="alert" role="status"><b>Jump scare</b><span id="rise" class="num"></span></div>
-  <svg id="ghost" viewBox="0 0 120 126" aria-hidden="true"><g class="body">
-    <path d="M60 6C28 6 14 32 14 62v50q0 10 8 4l8-7 10 8q5 4 10 0l10-8 10 8q5 4 10 0l10-8 8 7q8 6 8-4V62C106 32 92 6 60 6Z" fill="#f3ecdf"/>
-    <g fill="#17131a"><ellipse id="eyeL" cx="43" cy="52"/><ellipse id="eyeR" cx="77" cy="52"/><ellipse id="mouth" cx="60"/></g>
-    <g id="pupils" fill="#f3ecdf"><circle cx="43" cy="52" r="3.4"/><circle cx="77" cy="52" r="3.4"/></g></g></svg>
+  <div id="alert" role="status"><b>Jump scare</b><span id="rise" class="num"></span>
+    <svg id="boo" viewBox="0 0 120 126" aria-hidden="true"><path d="M60 6C28 6 14 32 14 62v64h92V62C106 32 92 6 60 6Z" fill="#f3ecdf"/><g fill="#17131a"><ellipse cx="43" cy="52" rx="9" ry="11"/><ellipse cx="77" cy="52" rx="9" ry="11"/><ellipse cx="60" cy="84" rx="9" ry="13"/></g></svg></div>
+  <svg id="face" viewBox="0 0 120 120" aria-hidden="true"><clipPath id="disc"><path d="M0 60A60 60 0 0 0 120 60V-40H0Z"/></clipPath>
+    <circle cx="60" cy="60" r="60" fill="var(--bone)"/><g clip-path="url(#disc)"><g class="body"><g id="peep" transform="translate(-32 8) scale(.208)"></g></g></g></svg>
   <div class="line"><span id="hr" class="num">–</span><span class="unit">bpm</span><span id="mood">Waiting</span></div>
   <div id="track"><div id="fill"></div></div>
   <div id="stats"><span id="usual" class="num">No signal</span><span id="count" class="num"></span></div>
 </div>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -51,23 +52,20 @@ for (const side of (Exg.query.get("corner") || "").split("-")) if (["right", "to
 const preview = Exg.query.get("preview") === "1";
 document.body.classList.toggle("preview", preview);
 
-let heart, history = [], scares = 0, peak = 0, until = 0, shown = 0, level = 0, rise = 0;
+let heart, history = [], scares = 0, peak = 0, until = 0, level = 0, rise = 0;
 
-function face() { // the ghost's expression follows the meter smoothly
-  shown += (level - shown) * 0.08;
-  const r = 7 + 8 * shown;
-  for (const id of ["eyeL", "eyeR"]) { $(id).setAttribute("rx", r); $(id).setAttribute("ry", r * (1 + 0.25 * shown)); }
-  $("mouth").setAttribute("cy", 76 + 7 * shown);
-  $("mouth").setAttribute("rx", 10 - 2 * shown);
-  $("mouth").setAttribute("ry", 2 + 14 * shown);
-  $("pupils").style.opacity = shown > 0.25 ? 1 : 0;
-  requestAnimationFrame(face);
+const peep = Peeps.make({ body: "Hoodie", hair: "ShortMessy", face: "Blank", skin: "#e3a77f", shirt: "#e5323b" });
+$("peep").append(peep.node);
+const FACES = ["Smile", "Suspicious", "Fear", "Hectic"]; // one for each mood
+
+function face(mood) {
+  peep.face(FACES[until ? Math.max(2, mood) : mood]);
+  peep.hair(mood === 3 ? "Twists" : "ShortMessy"); // terrified: the hair stands up
 }
-face();
 
 function beat(e) {
-  const ghost = document.querySelector("#ghost .body");
-  ghost.classList.remove("beat"); void ghost.getBoundingClientRect(); ghost.classList.add("beat");
+  const body = document.querySelector("#face .body");
+  body.classList.remove("beat"); void body.getBoundingClientRect(); body.classList.add("beat");
   if (e.hr === null) return;
   history.push([e.t, e.hr]);
   while (history[0][0] < e.t - 300) history.shift();
@@ -76,7 +74,9 @@ function beat(e) {
   peak = Math.max(peak, e.hr);
   if (until) showRise(e.hr - usual);
   $("hr").textContent = Math.round(e.hr);
-  $("mood").textContent = MOODS.find(m => level < m[0])[1];
+  const mood = MOODS.findIndex(m => level < m[0]);
+  $("mood").textContent = MOODS[mood][1];
+  face(mood);
   $("fill").style.transform = `translateX(${100 * level - 100}%)`;
   $("usual").textContent = `Usual ${Math.round(usual)}, peak ${Math.round(peak)}`;
 }
@@ -92,13 +92,14 @@ function scare(e) {
   showRise(e.rise);
   until = e.t + ALERT;
   document.body.classList.add("scared");
+  face(2);
 }
 
 Exg.start({
   mode: "ecg", chrome: preview, // no footer inside OBS
   sim: [{ label: "Jump scare", event: { type: "startle", bpm: 35 } }, { label: "Small scare", event: { type: "startle", bpm: 20 } }],
   onReady([p]) { heart = new ExgDetect.HeartDetector(p.fs, { mains: p.mains }); $("mood").textContent = ""; $("usual").textContent = "Finding the heartbeat"; },
-  onLost() { heart = null; history = []; level = 0; $("hr").textContent = "–"; $("mood").textContent = "Waiting"; $("usual").textContent = "No signal";
+  onLost() { heart = null; history = []; level = until = 0; peep.face("Blank"); $("hr").textContent = "–"; $("mood").textContent = "Waiting"; $("usual").textContent = "No signal";
     $("fill").style.transform = "translateX(-100%)"; document.body.classList.remove("scared"); },
   onSample(i, uV, t) {
     if (i > 0 || !heart) return;

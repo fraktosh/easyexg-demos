@@ -5,7 +5,7 @@
 > connected to the board must run on battery: no laptop on its charger, no wall adapter, no mains-powered monitor.
 > This is **not a medical device**. It is for research, education and entertainment only.
 
-A stream overlay for horror games. It shows the streamer's live heart rate, a meter, and a ghost that gets more
+A stream overlay for horror games. It shows the streamer's live heart rate, a meter, and a face that gets more
 frightened as the heart speeds up. A sudden jump counts as a **jump scare**.
 
 It is entertainment. A heart rate also rises from laughing, shouting or standing up. The moods on the meter are names

@@ -7,13 +7,13 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../shared/base.css">
 <style>
-  :root { --one: #2346c4; --two: #b93c0a; --ink: #14141c; --paper: #fffdf7; --lid-one: #1a3596; --lid-two: #8f2d06; }
+  :root { --one: #2346c4; --two: #b93c0a; --ink: #14141c; --paper: #fffdf7; }
   body { background: var(--ink); color: var(--paper); height: 100vh; height: 100dvh; }
   main { display: grid; grid-template-columns: 1fr 1fr; position: relative; min-height: 0; }
-  .side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; min-width: 0;
-          padding: 3vh 3vw 15vh; transition: filter .4s, flex .4s; }
+  .side { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .6vh; min-width: 0; min-height: 0;
+          padding: 3vh 2vw 0; transition: filter .4s; }
   .side.one { background: var(--one); } .side.two { background: var(--two); }
-  .side svg { width: min(34vw, 66vh); overflow: visible; }
+  .side svg { order: 1; flex: 1; width: 100%; min-height: 0; display: block; }
   .name { width: 62%; border: 0; background: transparent; color: inherit; text-align: center; font: 700 clamp(22px, 3.4vw, 46px)/1.2 system-ui, sans-serif; }
   .name:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
   .verdict { min-height: 1.4em; font-size: clamp(17px, 2vw, 28px); font-weight: 600; }
@@ -31,28 +31,29 @@
   #rounds li { display: grid; place-items: center; min-width: 58px; border-radius: 8px; padding: 3px 9px; font-size: 13px; line-height: 1.3; background: #55555f; }
   #rounds li.one { background: var(--one); box-shadow: 0 0 0 1.5px var(--paper); } #rounds li.two { background: var(--two); box-shadow: 0 0 0 1.5px var(--paper); }
   #rounds small { opacity: .9; }
-  .solo main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: var(--one); padding-bottom: 70px; }
-  .solo .side.two, .solo .score { display: none; } .solo .side.one { padding: 0; margin: 0; gap: 1vh; width: 100%; filter: none; }
-  .solo .side svg { width: min(70vw, 52vh); } .solo .centre { position: static; translate: none; width: clamp(150px, 27vh, 230px); }
+  .solo main { display: flex; align-items: center; justify-content: center; gap: 2vw; background: var(--one); padding-right: 10vw; }
+  .solo .side.two, .solo .score { display: none; } .solo .side.one { flex: 1; align-self: stretch; filter: none; }
+  .solo .centre { position: static; translate: none; flex: none; }
   .solo .history { display: flex; justify-content: center; }
   @media (max-width: 720px) {
-    .side svg { width: 40vw; } .name { width: 94%; } .side { padding-top: 0; justify-content: flex-start; margin-top: 12vh; }
+    .name { width: 94%; }
     main { background: linear-gradient(90deg, var(--one) 50%, var(--two) 50%); } .side.one, .side.two { background: none; }
-    .centre { top: 62%; } #rounds li:nth-last-child(n + 4) { display: none; }
+    .centre { top: 36%; width: 140px; } .solo main { padding-right: 4vw; } #rounds li:nth-last-child(n + 4) { display: none; }
   }
 </style>
 </head>
 <body>
 <main>
-  <section class="side one"><svg viewBox="0 0 400 260" aria-hidden="true"></svg>
+  <section class="side one"><svg preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
     <input class="name" value="Player 1" aria-label="Name of player 1" maxlength="18"><p class="verdict"></p></section>
-  <section class="side two"><svg viewBox="0 0 400 260" aria-hidden="true"></svg>
+  <section class="side two"><svg preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
     <input class="name" value="Player 2" aria-label="Name of player 2" maxlength="18"><p class="verdict"></p></section>
   <div class="centre"><div><div id="clock" class="num">0.0</div><p id="hint">First blink loses</p><button id="go" type="button" disabled>Start</button></div></div>
   <div class="history"><div class="score num">0</div><ol id="rounds" aria-label="Rounds"></ol><div class="score num">0</div></div>
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -61,32 +62,25 @@ const SAME_TIME = 0.02;   // closer than this is a draw
 const names = $$(".name"), verdicts = $$(".verdict"), sides = $$(".side"), scores = $$(".score");
 let detectors = [], now = 0, round = null, wins = [0, 0], count = 0, solo = false, best = 0;
 
-// ---- eyes -------------------------------------------------------------
-const eyes = $$("svg").map((svg, i) => {
-  const iris = i ? "#e8833a" : "#5b8def", lid = `var(--lid-${i ? "two" : "one"})`;
-  svg.innerHTML = `<defs><clipPath id="c${i}"><path d="M10 130 Q200 -50 390 130 Q200 310 10 130Z"/></clipPath></defs>
-    <g clip-path="url(#c${i})"><rect width="400" height="260" fill="#fffdf7"/>
-      <g class="ball"><circle cx="200" cy="130" r="74" fill="${iris}"/><circle cx="200" cy="130" r="74" fill="none" stroke="#14141c" stroke-opacity=".35" stroke-width="7"/>
-      <circle cx="200" cy="130" r="35" fill="#14141c"/><circle cx="225" cy="103" r="13" fill="#fff"/></g>
-      <path class="lid" fill="${lid}"/></g>
-    <path d="M10 130 Q200 -50 390 130 Q200 310 10 130Z" fill="none" stroke="#14141c" stroke-width="9" stroke-linejoin="round"/>`;
-  return { ball: svg.querySelector(".ball"), lid: svg.querySelector(".lid"), shut: 0, target: 0, blinkUntil: 0, x: 0, y: 0 };
+// ---- players -----------------------------------------------------------
+const CAST = [{ body: "Hoodie", hair: "Afro", skin: "#8f5838", shirt: "#5b8def" }, { body: "BlazerBlackTee", hair: "ShortCurly", skin: "#e3a77f", shirt: "#e8833a" }];
+const peeps = $$(".side svg").map((svg, i) => {
+  const peep = Peeps.into(svg, { ...CAST[i], electrodes: [["head", 470, 208], ["head", 448, 392]] }, "0 -40 850 1060");
+  if (i) peep.node.setAttribute("transform", "translate(850 0) scale(-1 1)"); // they look at each other
+  return Object.assign(peep, { blinkUntil: 0 });
 });
-function drawEyes(ms) {
-  eyes.forEach((e, i) => {
-    const lost = round?.loser === i;
-    e.target = lost ? 0.8 : ms < e.blinkUntil ? 1 : 0.06;
-    e.shut += (e.target - e.shut) * (e.target > e.shut ? 0.45 : 0.16);
-    const low = -50 + e.shut * 360; // control point of the lid's lower edge
-    e.lid.setAttribute("d", `M0 -10 H400 V130 H390 Q200 ${low} 10 130 H0Z`);
-    e.x = (i ? -20 : 20) + Math.sin(ms / 900 + i * 2) * 5; // each eye looks at the other player
-    e.y = Math.cos(ms / 1300 + i) * 4;
-    e.ball.setAttribute("transform", `translate(${e.x} ${e.y})`);
-  });
-  if (round?.state === "staring") $("#clock").textContent = Math.max(0, now - round.start).toFixed(1);
-  requestAnimationFrame(drawEyes);
+function mood(i, ms) {
+  if (ms < peeps[i].blinkUntil) return "EyesClosed";
+  if (round?.state === "over" && round.loser !== null) return round.loser === i ? "Solemn" : "SmileTeeth";
+  if (round?.state === "staring") return now - round.start < 5 ? "Fear" : "Hectic"; // eyes wide open, later with clenched teeth
+  return "Smile";
 }
-requestAnimationFrame(drawEyes);
+function draw(ms) {
+  peeps.forEach((peep, i) => peep.face(mood(i, ms)));
+  if (round?.state === "staring") $("#clock").textContent = Math.max(0, now - round.start).toFixed(1);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
 
 // ---- sound ------------------------------------------------------------
 let audio;
@@ -126,7 +120,7 @@ async function play() {
 }
 
 function onBlink(player, event) {
-  eyes[player].blinkUntil = performance.now() + 160;
+  peeps[player].blinkUntil = performance.now() + 160;
   if (round?.state !== "staring" || event.t_onset < round.start) return;
   if (!round.blinks.some(b => b.player === player)) round.blinks.push({ player, at: event.t_onset });
   round.judgeAt ??= now + FAIR_WAIT;

@@ -12,6 +12,7 @@
   body { background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh; }
   main { display: flex; flex-direction: column; gap: 18px; padding: 24px 30px 10px; min-height: 0; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; } h1 { font-size: 28px; letter-spacing: -.01em; } #source { color: var(--ink-2); }
+  header { padding-right: 150px; } #peep { position: absolute; right: 26px; bottom: 100%; width: 118px; height: 92px; overflow: hidden; } #plot { margin-top: 24px; }
   #plot { flex: 1; min-height: 260px; position: relative; } canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--panel); border-radius: 12px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 26px; }
   li { border-top: 2px solid var(--line); padding-top: 9px; } li b { display: block; font-size: 23px; line-height: 1.25; } li span { color: var(--ink-2); font-size: 15px; } li.bad { border-color: var(--bad); } li.bad b { color: var(--bad); }
@@ -20,11 +21,12 @@
 <body>
 <main>
   <header><h1>Signal check</h1><p id="source">Waiting for a signal</p></header>
-  <div id="plot"><canvas role="img" aria-label="The last 6 seconds of the signal"></canvas></div>
+  <div id="plot"><svg id="peep" aria-hidden="true"></svg><canvas role="img" aria-label="The last 6 seconds of the signal"></canvas></div>
   <ul class="num" id="facts"></ul>
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const SECONDS = 6, canvas = document.querySelector("canvas");
@@ -37,6 +39,7 @@ for (const [key, text] of [["rate", "Samples per second"], ["lost", "Samples los
 }
 // The amplifier stops a little before the ADC does: 7.2 of 7.5 mV at 221x and 3.3 V, hence the 0.95 below.
 let s = null, shown = 100;
+const peep = Peeps.into(document.getElementById("peep"), { body: "Hoodie", hair: "Twists", face: "EyesClosed", skin: "#b97a56", shirt: "#1c8556" }, "115 -15 640 500"); // looks over the edge of the plot
 
 /** Strength of the mains hum: correlate the last second with a sine and a cosine. */
 function hum() {
@@ -57,6 +60,7 @@ function update() {
   facts.swing(`${(high - low).toFixed(0)} µV`, high - low < 1);
   facts.hum(`${level.toFixed(level < 10 ? 1 : 0)} µV`, level > 100);
   facts.clip(limited ? `${(100 * limited / n).toFixed(1)}% of the time` : "Never", limited > 0);
+  peep.face(document.querySelector("#facts .bad") ? "Concerned" : "Smile");
 }
 setInterval(update, 250);
 
@@ -95,7 +99,7 @@ Exg.start({
     const parts = [w.mode && w.mode.toUpperCase(), w.source && `by ${w.source === "ble" ? "Bluetooth" : w.source}`, w.gain && `gain ${w.gain}x`, w.adc_bits && `${w.adc_bits}-bit ADC`, w.vcc && `${w.vcc} V supply`];
     document.getElementById("source").textContent = parts.filter(Boolean).join(", ");
   },
-  onLost() { s = null; document.getElementById("source").textContent = "Waiting for a signal"; for (const f of Object.values(facts)) f("–"); },
+  onLost() { s = null; peep.face("EyesClosed"); document.getElementById("source").textContent = "Waiting for a signal"; for (const f of Object.values(facts)) f("–"); },
   onSample(i, uV, t, n) {
     if (i > 0 || !s) return;
     if (s.next !== null && n > s.next) s.lost += n - s.next;

@@ -16,12 +16,14 @@
   h1 { font-size: clamp(38px, 6.2vw, 92px); line-height: 1.02; letter-spacing: -.025em; text-wrap: balance; }
   h2 { font-size: clamp(30px, 4.4vw, 64px); line-height: 1.06; letter-spacing: -.02em; text-wrap: balance; }
   #deck p { font-size: clamp(17px, 1.75vw, 26px); margin-top: 2.4vh; max-width: 30em; text-wrap: pretty; }
-  #deck svg { width: 100%; max-height: 58vh; overflow: visible; }
+  #deck svg { width: 100%; max-height: 58vh; overflow: visible; } #deck #host { align-self: end; max-height: none; height: 74vh; margin-bottom: -5vh; } #deck #pointer { align-self: end; max-height: none; height: 66vh; margin-bottom: -5vh; }
   .edge { position: absolute; top: 0; bottom: 0; width: 8.5vw; display: grid; place-items: center; border: 0; background: transparent; color: var(--coral); font-size: 5.5vw; font-weight: 700; line-height: 1; transition: background .5s, color .5s; }
   .edge.hit { background: var(--coral); color: var(--white); transition: none; } .edge:disabled { opacity: .18; cursor: default; }
   .edge:focus-visible { outline: 3px solid var(--coral); outline-offset: -5px; }
+  #guide { position: absolute; left: 50%; bottom: 0; width: clamp(110px, 12vw, 170px); translate: -50% 0; transition: translate .35s; } .big #guide { translate: -50% 100%; }
+  .peep-head { transition: translate .12s; } .peep.right .peep-head, .peep.left .peep-head { translate: 46px 0; }
   #left { left: 0; } #right { right: 0; }
-  #page { position: absolute; bottom: 2.2vh; left: 50%; translate: -50%; font-size: 15px; background: var(--ink); color: var(--sky); border-radius: 99px; padding: 3px 14px; }
+  #page { position: absolute; bottom: 2.2vh; left: 11vw; font-size: 15px; background: var(--ink); color: var(--sky); border-radius: 99px; padding: 3px 14px; }
   @media (max-width: 760px) { #deck section { grid-template-columns: 1fr; align-content: center; padding: 4vh 15vw; } #deck svg { max-height: 28vh; } .edge { width: 13vw; font-size: 12vw; } }
 </style>
 </head>
@@ -29,8 +31,7 @@
 <main>
   <div id="deck">
     <section><div><h1>Change slides with your eyes</h1><p>Look right for the next slide. No hands, no clicker.</p></div>
-      <svg viewBox="0 0 400 240" aria-hidden="true"><g fill="#fff" stroke="#12222e" stroke-width="8"><ellipse cx="105" cy="120" rx="88" ry="76"/><ellipse cx="295" cy="120" rx="88" ry="76"/></g>
-        <g class="pupils" fill="#12222e"><circle cx="105" cy="120" r="34"/><circle cx="295" cy="120" r="34"/></g></svg></section>
+      <svg id="host" aria-hidden="true"></svg></section>
     <section><div><h2>Your eye is a small battery</h2><p>The front of the eye is electrically positive compared with the back. When the eye turns, the voltage on the skin beside it changes.</p></div>
       <svg viewBox="0 0 400 260" aria-hidden="true"><circle cx="190" cy="130" r="104" fill="#cfe3f2"/><path d="M278 75q52 55 0 110" fill="#ff5d45"/><text x="246" y="148" font-size="56" font-weight="700" fill="#12222e">+</text><text x="96" y="146" font-size="56" font-weight="700" fill="#12222e">−</text><path d="M86 130H24" stroke="#cfe3f2" stroke-width="22" stroke-linecap="round"/></svg></section>
     <section><div><h2>Right goes up, left goes down</h2><p>Two electrodes sit beside the eyes. A look to the right lifts the trace, a look to the left drops it. The change is a few hundred microvolts.</p></div>
@@ -38,24 +39,33 @@
     <section><div><h2>The way back does not count</h2><p>After every look, your eyes return to the middle. The detector knows this, so one look changes one slide.</p></div>
       <svg viewBox="0 0 400 200" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M60 60H330M290 25l42 35-42 35" stroke="#ff5d45"/><path d="M340 145H70M108 115l-40 30 40 30" stroke="#cfe3f2" stroke-opacity=".5" stroke-dasharray="3 24"/></svg></section>
     <section><div><h2>Now look left</h2><p>Left goes back one slide. <code>clicker.py</code> does the same in PowerPoint, Keynote or any app that uses the arrow keys.</p></div>
-      <svg viewBox="0 0 400 200" fill="none" aria-hidden="true"><path d="M350 100H70M130 38L66 100l64 62" stroke="#ff5d45" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></svg></section>
+      <svg id="pointer" aria-hidden="true"></svg></section>
   </div>
+  <svg id="guide" viewBox="0 0 170 120" aria-hidden="true"><circle cx="85" cy="85" r="85" fill="var(--coral)"/><g id="head" transform="translate(4 6) scale(.186)"></g></svg>
   <button class="edge" id="left" type="button" aria-label="Previous slide">‹</button>
   <button class="edge" id="right" type="button" aria-label="Next slide">›</button>
   <div id="page" class="num" aria-live="polite"></div>
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), deck = $("deck"), slides = deck.children.length;
 const MIN_UV = Exg.option("min", 120, 10, 2000), PAUSE = Exg.option("pause", 1, 0, 10); // the same rules as clicker.py
+const SPEAKER = { hair: "MediumBangsFilled", accessory: "GlassRoundThick", skin: "#e3a77f", ink: "#12222e" };
+const SIDES = [["head", 628, 262], ["head", 330, 300]]; // one electrode beside each eye
+const host = Peeps.into($("host"), { ...SPEAKER, body: "PointingUp", electrodes: SIDES }, "0 0 930 1080"), guide = Peeps.make({ ...SPEAKER, electrodes: SIDES });
+$("head").append(guide.node);
+const pointer = Peeps.into($("pointer"), { ...SPEAKER, body: "PointingFingerBW" }, "-1400 0 1400 1180");
+pointer.node.setAttribute("transform", "scale(-1 1)");
 let slide = 0, eyes = null, last = -Infinity;
 
 function show(n) {
   slide = Math.min(slides - 1, Math.max(0, n));
   deck.style.transform = `translateX(${-100 * slide}%)`;
   $("page").textContent = `${slide + 1} / ${slides}`;
+  document.body.classList.toggle("big", slide === 0 || slide === slides - 1); // these slides have a big peep
   $("left").disabled = slide === 0;
   $("right").disabled = slide === slides - 1;
 }
@@ -63,9 +73,20 @@ function look(direction) {
   const edge = $(direction);
   edge.classList.add("hit");
   setTimeout(() => edge.classList.remove("hit"), 180);
-  document.querySelector(".pupils").style.cssText = `transition: translate .1s; translate: ${direction === "right" ? 36 : -36}px 0`;
-  setTimeout(() => document.querySelector(".pupils").style.translate = "0 0", 600);
+  turn(direction);
   show(slide + (direction === "right" ? 1 : -1));
+}
+/** The peeps look where you look, and turn back as your eyes do. */
+function turn(direction) {
+  for (const { node } of [host, guide]) {
+    node.classList.remove("left", "right");
+    if (direction) node.classList.add(direction);
+    node.setAttribute("transform", direction === "left" ? "translate(875 0) scale(-1 1)" : "");
+  }
+  if (direction) setTimeout(turn, 650);
+}
+function blink() {
+  for (const peep of [host, guide, pointer]) { peep.face("EyesClosed"); setTimeout(() => peep.face("Smile"), 180); }
 }
 $("left").onclick = () => show(slide - 1);
 $("right").onclick = () => show(slide + 1);
@@ -83,6 +104,7 @@ Exg.start({
   onSample(i, uV, t) {
     if (i > 0 || !eyes) return;
     for (const e of eyes.push(uV, t)) {
+      if (e.type === "blink") blink();
       if (e.type !== "saccade" || e.returning || e.amplitude < MIN_UV || e.t - last < PAUSE) continue;
       last = e.t;
       look(e.direction);

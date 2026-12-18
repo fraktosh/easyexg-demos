@@ -9,7 +9,7 @@
 <style>
   :root { --felt: #0d4a36; --felt-2: #0a3c2c; --card: #fffdf6; --ink: #1b1b1f; --ink-2: #6a6a70; --red: #c5202b; --gold: #f2c14e; }
   body { background: var(--felt); color: #f4f1e4; min-height: 100vh; min-height: 100dvh; }
-  main { display: flex; flex-direction: column; justify-content: center; gap: 4vh; padding: 4vh 4vw 2vh; }
+  main { display: flex; flex-direction: column; justify-content: center; gap: 3vh; padding: 3vh 4vw 1vh; }
   h1 { font: 700 clamp(26px, 3.4vw, 46px)/1 Georgia, "Times New Roman", serif; text-align: center; }
   #table { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: clamp(14px, 2.2vw, 32px); width: 100%; max-width: 1500px; margin: 0 auto;
            padding: clamp(18px, 3vw, 44px); border-radius: 120px; background: var(--felt-2); box-shadow: inset 0 0 0 3px #1a6a4e; }
@@ -19,14 +19,15 @@
   .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .name { font: inherit; font-weight: 650; border: 0; background: transparent; color: inherit; width: 100%; min-width: 0; padding: 2px 0; }
   .name:focus-visible { outline: 2px solid var(--ink-2); border-radius: 4px; }
-  .corner { font-size: 24px; line-height: 1; }
-  .suit.big { align-self: center; font-size: clamp(90px, 9vw, 130px); line-height: 1.05; transform-origin: 50% 55%; }
+  .suit { font-size: 40px; line-height: 1; height: 40px; }
+  .court { position: relative; height: clamp(150px, 24vh, 250px); margin: 0 -20px 10px; overflow: hidden; border-bottom: 3px solid var(--ink); } .court svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .peep-accessory { transition: translate .25s; } .spiked .peep-accessory { translate: 0 62px; }
   .beat { animation: beat .38s ease-out; }
-  @keyframes beat { 0% { scale: 1; } 25% { scale: 1.2; } 100% { scale: 1; } }
+  @keyframes beat { 0% { scale: 1; } 25% { scale: 1.35; } 100% { scale: 1; } }
   .rate { text-align: center; } .rate b { font-size: clamp(44px, 4.6vw, 64px); font-weight: 750; line-height: 1; } .rate span { color: var(--ink-2); }
   .rest { text-align: center; color: var(--ink-2); font-size: 14px; min-height: 1.45em; }
   canvas { width: 100%; height: 56px; margin-top: 10px; display: block; }
-  .alert { position: absolute; left: -10px; right: -10px; top: 25%; background: var(--gold); color: var(--ink); text-align: center; font-weight: 750; font-size: 22px; line-height: 1.25;
+  .alert { position: absolute; left: -10px; right: -10px; top: 45%; background: var(--gold); color: var(--ink); text-align: center; font-weight: 750; font-size: 22px; line-height: 1.25;
            padding: 10px; border-radius: 10px; opacity: 0; scale: .8; pointer-events: none; transition: opacity .2s, scale .25s; }
   .alert small { display: block; font-size: 14px; font-weight: 550; }
   .card.spiked { rotate: -2.5deg; translate: 0 -10px; box-shadow: 0 0 0 5px var(--gold), 0 20px 34px rgb(0 0 0 / .4); }
@@ -42,9 +43,14 @@
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const SUITS = ["♠", "♥", "♣", "♦"], RED = [1, 3];
+const CAST = [
+  { body: "Turtleneck", hair: "HatHip", face: "Blank", skin: "#b97a56", accessory: "SunglassWayfarer" }, { body: "Hoodie", hair: "LongCurly", face: "Serious", skin: "#8f5838", shirt: "#c5202b" },
+  { body: "PoloSweater", hair: "Short", face: "Suspicious", skin: "#e3a77f", beard: "FullMedium" }, { body: "BlazerBlackTee", hair: "Hijab", face: "Driven", skin: "#f0c39c", shirt: "#c5202b" }];
+const NERVOUS = "Hectic";
 const ALERT_SECONDS = Exg.option("alert", 8, 1, 60);
 const el = Exg.el;
 
@@ -54,21 +60,24 @@ class Player {
     this.detector = new ExgDetect.HeartDetector(fs, { mains });
     this.history = [];           // [time, smoothed heart rate]
     this.alertUntil = 0;
-    this.symbol = el("div", { className: "suit big", textContent: suit, ariaHidden: "true" });
+    this.symbol = el("span", { className: "suit", textContent: suit, ariaHidden: "true" });
+    const court = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    court.setAttribute("aria-hidden", "true");
+    this.calm = CAST[index].face;
+    this.peep = Peeps.into(court, { ...CAST[index], ink: "#1b1b1f" }, "0 -95 850 915");
     this.rate = el("b", { className: "num", textContent: "–" });
     this.rest = el("p", { className: "rest num", textContent: "Finding the heartbeat" });
     this.alertText = el("small");
     this.canvas = el("canvas", { ariaHidden: "true" });
     this.node = el("section", { className: "card" + (RED.includes(index) ? " red" : "") },
-      el("div", { className: "top" }, el("input", { className: "name", value: `Player ${index + 1}`, ariaLabel: `Name of player ${index + 1}`, maxLength: 16 }),
-        el("span", { className: "suit corner", textContent: suit, ariaHidden: "true" })),
-      this.symbol, el("p", { className: "rate" }, this.rate, el("span", { textContent: " bpm" })), this.rest, this.canvas,
+      el("div", { className: "top" }, el("input", { className: "name", value: `Player ${index + 1}`, ariaLabel: `Name of player ${index + 1}`, maxLength: 16 }), this.symbol),
+      el("div", { className: "court" }, court), el("p", { className: "rate" }, this.rate, el("span", { textContent: " bpm" })), this.rest, this.canvas,
       el("div", { className: "alert", role: "status" }, "Bluff alert", this.alertText));
   }
 
   push(uV, t) {
     for (const e of this.detector.push(uV, t)) e.type === "beat" ? this.beat(e) : this.spike(e);
-    if (this.alertUntil && t > this.alertUntil) { this.alertUntil = 0; this.node.classList.remove("spiked"); }
+    if (this.alertUntil && t > this.alertUntil) { this.alertUntil = 0; this.node.classList.remove("spiked"); this.peep.face(this.calm); }
   }
 
   beat(e) {
@@ -89,6 +98,7 @@ class Player {
     this.alertUntil = e.t + ALERT_SECONDS;
     this.alertText.textContent = `heart rate up ${Math.round(e.rise)} bpm`;
     this.node.classList.add("spiked");
+    this.peep.face(NERVOUS);
   }
 
   draw(now) {
