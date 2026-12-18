@@ -68,14 +68,14 @@ level that belongs to "middle", and corrects the lane when the two disagree for 
 
 `world.js` holds the rules. It knows how long the detector needs (0.2 s for a look to the left, 0.37 s for a look to the
 right, up to 0.27 s for a blink) and leaves that much room. The road is put together from 28 short patterns, so it is
-different every time. If you hit something, the world almost stops for up to 0.4 s.
-When the signal then shows that your eyes had already moved before the hit, you get through.
+different every time, with corners, lenses and staring stretches in between. If you hit something, the world almost
+stops for up to 0.4 s. When the signal then shows that your eyes had already moved before the hit, you get through.
 
 `stage.js` draws everything with WebGL 2, without libraries or image files. `sound.js` makes the music and the sounds.
-Browsers allow sound only after a click, so switch it on with the button at the bottom.
+Browsers allow sound only after a key or a click, so the first arrow key or the button at the bottom switches it on.
 
-There is nothing to see at the edges of the screen, because looking there would steer. Everything you need to read is on the
-middle line.
+There is nothing to read at the edges of the screen, because looking there would steer. Score, lives and messages are at
+the top, near the middle.
 
 ### Options
 
