@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 400" width="420" height="400" role="img" aria-label="EMG: IN+ and IN- 2 to 3 cm apart on the inside of the forearm, REF on the elbow">
+<style>.b{fill:none;stroke:#3d3d45;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:#8b8b95;stroke-width:2;stroke-linecap:round}text{font:600 17px system-ui,sans-serif}.n{font-weight:400;font-size:14px;fill:#3d3d45}</style>
+<rect width="420" height="400" rx="14" fill="#f7f6f2"/>
+<path d="M176 128C150 170 132 214 140 262Q146 300 160 340M244 128C268 170 284 214 278 262Q274 300 262 340" class="b"/>
+<path d="M176 128Q168 112 166 92Q162 46 210 44Q258 46 254 92Q252 112 244 128" class="b"/>
+<path d="M178 92V68Q188 58 196 68V92M196 68Q206 56 214 68V92M214 68Q224 58 232 68V92M232 70Q244 64 244 82V92M170 104Q198 92 222 106" class="l"/>
+<path d="M178 132H242M152 284Q210 300 270 284" class="l"/><path d="M196 160Q176 210 188 264M224 160Q242 210 232 264" class="l"/>
+<path d="M210 196L318 168" stroke="#b3261e" stroke-width="1.5"/><circle cx="210" cy="196" r="9" fill="#b3261e" stroke="#fff" stroke-width="2.5"/><text x="324" y="174" fill="#b3261e">IN+</text>
+<path d="M210 232L318 222" stroke="#1f4fbf" stroke-width="1.5"/><circle cx="210" cy="232" r="9" fill="#1f4fbf" stroke="#fff" stroke-width="2.5"/><text x="324" y="228" fill="#1f4fbf">IN−</text>
+<path d="M146 292L96 306" stroke="#8a5a00" stroke-width="1.5"/><circle cx="146" cy="292" r="9" fill="#8a5a00" stroke="#fff" stroke-width="2.5"/><text x="90" y="312" text-anchor="end" fill="#8a5a00">REF</text>
+<text x="210" y="384" text-anchor="middle" class="n">Inside of the forearm, fist up. REF: the bone of the elbow</text>
+</svg>

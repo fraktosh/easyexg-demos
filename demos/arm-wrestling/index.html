@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arm wrestling</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --paper: #f6e6bf; --ray: #f1d99f; --ink: #2b1a12; --one: #c0331c; --two: #12607a; --wood: #8a4f2a; --wood-2: #6d3c1e; --slab: Rockwell, "Rockwell Nova", "Roboto Slab", "DejaVu Serif", Georgia, serif; }
+  body { height: 100vh; height: 100dvh; color: var(--ink); background: repeating-conic-gradient(from 0deg at 50% 78%, var(--paper) 0 7.5deg, var(--ray) 7.5deg 15deg); }
+  main { display: grid; grid-template: auto minmax(0, 1fr) / clamp(54px, 9vw, 120px) minmax(0, 1fr) clamp(54px, 9vw, 120px); gap: 0 1.5vw; padding: 2vh 2.5vw 0; min-height: 0; }
+  header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 2vw; }
+  .player { display: flex; align-items: center; gap: 14px; min-width: 0; } .player:last-child { flex-direction: row-reverse; }
+  .name { min-width: 0; width: 100%; border: 0; border-bottom: 2px dashed transparent; background: transparent; color: var(--one); font: 700 clamp(18px, 2.5vw, 34px)/1.2 var(--slab); }
+  .name:hover { border-color: currentColor; } .name:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+  .player:last-child .name { color: var(--two); text-align: right; }
+  .score { flex: none; min-width: 1.7em; padding: 0 .25em; border-radius: 10px; background: var(--one); color: #fff; text-align: center; font: 700 clamp(22px, 2.8vw, 38px)/1.45 var(--slab); } .player:last-child .score { background: var(--two); }
+  .say { text-align: center; width: min(48vw, 620px); }
+  h1 { font: 700 clamp(20px, 2.9vw, 40px)/1.12 var(--slab); letter-spacing: -.01em; text-wrap: balance; min-height: 1.12em; }
+  #clock { font: 700 clamp(17px, 1.7vw, 24px)/1.5 var(--slab); min-height: 1.5em; }
+  .tower { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 2vh; min-height: 0; }
+  .bell { width: 34px; height: 34px; flex: none; border-radius: 50% 50% 12% 12%; background: #c9a227; border: 3px solid var(--ink); } .full .bell { background: #ffd83d; box-shadow: 0 0 0 7px rgb(255 216 61 / .45); }
+  .scale { position: relative; flex: 1; width: min(46px, 70%); border: 3px solid var(--ink); border-radius: 8px; overflow: hidden; background: repeating-linear-gradient(to top, transparent 0 calc(10% - 2px), rgb(43 26 18 / .35) calc(10% - 2px) 10%), #fffaf0; }
+  .scale div { position: absolute; inset: 0; background: var(--one); transform: scaleY(0); transform-origin: bottom; mix-blend-mode: multiply; } .tower.two .scale div { background: var(--two); }
+  .tower p { font-size: clamp(12px, 1.1vw, 15px); line-height: 1.25; text-align: center; } .tower b { display: block; font: 700 clamp(17px, 1.7vw, 24px)/1.2 var(--slab); }
+  .arena { position: relative; min-height: 0; } .arena svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .buttons { position: absolute; left: 0; right: 0; bottom: 3.2%; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .buttons button { border: 3px solid var(--ink); border-radius: 10px; background: #ffd83d; color: var(--ink); font: 700 clamp(15px, 1.5vw, 20px)/1.2 var(--slab); padding: 9px 22px; } #again { background: var(--paper); }
+  .buttons button:disabled { background: #cdb98e; cursor: default; } .buttons button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .exg-foot { background: var(--ink); color: var(--paper); opacity: 1; }
+  @media (max-width: 720px) { header { grid-template-columns: 1fr 1fr; } .say { grid-column: 1 / -1; grid-row: 2; width: auto; } .buttons button { padding: 7px 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="player"><span class="score num">0</span><input class="name" value="Player 1" aria-label="Name of player 1" maxlength="14"></div>
+    <div class="say"><h1 role="status">Waiting for a signal</h1><p id="clock" class="num"></p></div>
+    <div class="player"><span class="score num">0</span><input class="name" value="Player 2" aria-label="Name of player 2" maxlength="14"></div>
+  </header>
+  <div class="tower one"><div class="bell"></div><div class="scale"><div></div></div><p class="num"><b>0%</b>of own best</p></div>
+  <div class="arena">
+    <svg viewBox="0 0 900 600" aria-hidden="true">
+      <g id="people"></g>
+      <path d="M20 500H880L900 600H0Z" fill="var(--wood)"/><path d="M20 500H880" stroke="var(--wood-2)" stroke-width="8"/>
+      <g id="pads" fill="#ffd83d" stroke="var(--ink)" stroke-width="4"><rect x="62" y="484" width="150" height="20" rx="9"/><rect x="688" y="484" width="150" height="20" rx="9"/></g>
+      <g id="arms"></g>
+    </svg>
+    <div class="buttons"><button id="go" type="button" disabled>Start</button><button id="again" type="button" hidden>Measure again</button></div>
+  </div>
+  <div class="tower two"><div class="bell"></div><div class="scale"><div></div></div><p class="num"><b>0%</b>of own best</p></div>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const SPEED = 0.6; // full effort against none moves the hands from the middle to the table in 1 / SPEED seconds
+const names = $$(".name"), scores = $$(".score"), towers = $$(".tower"), wins = [0, 0];
+let arms = [], match = null, measured = false, ready = false, now = 0;
+let lead = 0; // -1: player 2 has won, 0: middle, 1: player 1 has won
+
+/** One player's muscle. Effort is relative to this player's own best, so thick skin or small muscles do not decide. */
+class Arm {
+  constructor({ fs, mains }) {
+    this.muscle = new ExgDetect.MuscleDetector(fs, { mains });
+    this.fs = fs; this.fast = this.slow = this.best = 0;
+  }
+  push(uV, t) {
+    this.muscle.push(uV, t);
+    this.fast += (this.muscle.envelope - this.fast) / (0.15 * this.fs);
+    this.slow += (this.muscle.envelope - this.slow) / (0.4 * this.fs);
+    this.best = Math.max(this.best, this.slow); // also rises in a match, so holding back while measuring does not help for long
+  }
+  get ready() { return this.muscle.n > this.muscle.ready; }
+  get squeezed() { return this.best > 1.5 * this.muscle.threshold; }
+  get effort() {
+    const { rest, threshold } = this.muscle;
+    return this.ready ? Math.min(1, Math.max(0, (this.fast - rest) / (Math.max(this.best, 1.5 * threshold) - rest))) : 0;
+  }
+  measure() { this.best = this.slow = 0; }
+}
+
+// ---- drawing ----------------------------------------------------------
+const SKIN = ["#e3a77f", "#8f5838"], LINE = ["#a8633f", "#55301c"], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+$("#people").innerHTML = [0, 1].map(i => `<g transform="${i ? "translate(900 0) scale(-1 1)" : ""}">
+  <path d="M-10 600V330Q0 232 96 226H150Q214 238 222 330L240 600Z" fill="var(--${i ? "two" : "one"})"/>
+  <g class="head"><path d="M96 176h58v62q-28 22-58 0Z" fill="${LINE[i]}"/><rect x="62" y="58" width="124" height="142" rx="56" fill="${SKIN[i]}"/>
+    <rect class="flush" x="62" y="58" width="124" height="142" rx="56" fill="#d8301c" opacity="0"/>
+    ${i ? `<path d="M56 112Q50 34 126 34t68 62q-36-26-84-20-22 6-26 44Z" fill="#1c1310"/>` : `<path d="M58 104Q60 44 124 42t66 52q-22-20-60-18-46 0-72 28Z" fill="#6b3a1c"/><path d="M100 160q24-18 64-4l-4 12q-30-12-56 2Z" fill="#6b3a1c"/>`}
+    <g fill="#2b1a12"><circle cx="126" cy="122" r="7"/><circle cx="168" cy="122" r="7"/></g>
+    <path class="brow" fill="none" stroke="#2b1a12" stroke-width="7" stroke-linecap="round"/><path class="mouth" fill="#fff" stroke="#2b1a12" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path class="sweat" d="M52 92q-16 24 0 30 16-6 0-30Z" fill="#4aa3d8" opacity="0"/></g></g>`).join("");
+$("#arms").innerHTML = [1, 0].map(i => `<path class="sleeve" stroke="var(--${i ? "two" : "one"})" stroke-width="82" stroke-linecap="round"/><path class="sleeve" stroke="#2b1a12" stroke-opacity=".16" stroke-width="82" stroke-linecap="round"/>
+  <path class="forearm" fill="${SKIN[i]}" stroke="${LINE[i]}" stroke-width="4" stroke-linejoin="round"/>`).join("") + `<g id="hands" stroke-width="4">
+  <rect x="-22" y="-52" width="72" height="84" rx="28" fill="${SKIN[1]}" stroke="${LINE[1]}"/><rect x="-50" y="-46" width="66" height="80" rx="26" fill="${SKIN[0]}" stroke="${LINE[0]}"/>
+  <g fill="${SKIN[1]}" stroke="${LINE[1]}"><rect x="-58" y="-44" width="40" height="19" rx="9"/><rect x="-60" y="-25" width="42" height="19" rx="9"/><rect x="-58" y="-6" width="40" height="19" rx="9"/><rect x="-54" y="13" width="36" height="17" rx="8"/></g>
+  <rect x="-20" y="-66" width="62" height="24" rx="12" fill="${SKIN[0]}" stroke="${LINE[0]}" transform="rotate(14)"/></g>`;
+const ELBOW = [[378, 492], [522, 492]], SHOULDER = [[128, 300], [772, 300]], people = $$("#people > g"), forearms = $$(".forearm").reverse(), shown = [0, 0];
+$$(".sleeve").forEach((s, k) => { const i = k < 2 ? 1 : 0; s.setAttribute("d", `M${SHOULDER[i]}L${ELBOW[i]}`); if (k % 2) s.setAttribute("stroke-opacity", 0.12); });
+
+function forearm([ex, ey], [hx, hy], effort) {
+  const length = Math.hypot(hx - ex, hy - ey), ux = (hx - ex) / length, uy = (hy - ey) / length;
+  const at = (along, side) => `${(ex + ux * along * length - uy * side).toFixed(1)} ${(ey + uy * along * length + ux * side).toFixed(1)}`;
+  const bulge = 44 + 24 * effort;
+  return `M${at(-0.06, -30)}C${at(0.12, -bulge)} ${at(0.42, -bulge)} ${at(0.92, -23)}L${at(0.92, 23)}C${at(0.42, bulge)} ${at(0.12, bulge)} ${at(-0.06, 30)}Q${at(-0.16, 0)} ${at(-0.06, -30)}Z`;
+}
+
+function draw(ms) {
+  const state = document.body.dataset.state, loser = state === "over" ? (lead > 0 ? 1 : 0) : null;
+  const effort = arms.map(a => a.effort);
+  [0, 1].forEach(i => {
+    const e = shown[i] += ((effort[i] || 0) - shown[i]) * 0.25, percent = Math.round(100 * e);
+    towers[i].querySelector(".scale div").style.transform = `scaleY(${e.toFixed(3)})`;
+    towers[i].querySelector("b").textContent = `${percent}%`;
+    towers[i].classList.toggle("full", percent >= 95);
+    const person = people[i], set = (part, name, value) => person.querySelector(part).setAttribute(name, value);
+    set(".flush", "opacity", (0.42 * e).toFixed(2));
+    set(".sweat", "opacity", e > 0.75 ? 1 : 0);
+    set(".brow", "d", loser === i ? "M112 106l24-9M182 106l-24-9" : `M112 ${102 - 4 * e}L138 ${102 + 9 * e}M184 ${102 - 4 * e}L158 ${102 + 9 * e}`);
+    set(".mouth", "d", loser === i ? "M130 182q18-18 36 0" : loser !== null ? "M124 164h46q-6 26-23 26t-23-26Z" : e > 0.35 ? "M124 166h46v18h-46ZM139 166v18M155 166v18" : "M130 174h34");
+    set(".head", "transform", `rotate(${(8 * e).toFixed(1)} 124 230)`);
+  });
+  const strain = still || state !== "wrestling" ? 0 : 2.6 * Math.min(shown[0], shown[1]);
+  const angle = lead * 1.38 + Math.sin(ms / 23) * strain * 0.005, shake = Math.sin(ms / 17) * strain;
+  const hand = [450 + 318 * Math.sin(angle) + shake, 492 - 318 * Math.cos(angle)];
+  forearms.forEach((f, i) => f.setAttribute("d", forearm(ELBOW[i], hand, shown[i])));
+  $("#hands").setAttribute("transform", `translate(${hand[0].toFixed(1)} ${hand[1].toFixed(1)}) rotate(${(angle * 57.3).toFixed(1)})`);
+  if (state === "wrestling") $("#clock").textContent = `${Math.max(0, now - match.start).toFixed(1)} s`;
+  document.body.dataset.lead = lead.toFixed(2);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---- sound ------------------------------------------------------------
+let audio;
+function tone(freq, seconds, type = "triangle", volume = 0.16, wait = 0) {
+  if (!audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + wait;
+  osc.type = type; osc.frequency.value = freq;
+  gain.gain.setValueAtTime(volume, at);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(at); osc.stop(at + seconds);
+}
+const bell = wait => [1180, 1770, 2490].forEach((f, i) => tone(f, 1.1 - 0.25 * i, "sine", 0.14 / (i + 1), wait));
+const slam = () => { tone(70, 0.35, "sawtooth", 0.3); bell(0.15); bell(0.45); };
+
+// ---- game -------------------------------------------------------------
+function setState(state, title, clock = "") {
+  document.body.dataset.state = state;
+  $("h1").textContent = title;
+  $("#clock").textContent = clock;
+  const waiting = state === "idle" || state === "over";
+  $("#go").hidden = !waiting;
+  $("#again").hidden = !(waiting && measured);
+}
+
+/** Counts down on the clock. False if the signal was lost in the meantime. */
+async function count(mine, from) {
+  for (let n = from; n > 0; n--) {
+    $("#clock").textContent = n;
+    tone(440, 0.12);
+    await new Promise(r => setTimeout(r, 1000));
+    if (match !== mine) return false;
+  }
+  return true;
+}
+
+async function measure(mine) {
+  setState("measure", "Squeeze your fist as hard as you can");
+  arms.forEach(a => a.measure());
+  if (!await count(mine, 4)) return false;
+  const missing = names.filter((_, i) => !arms[i].squeezed).map(n => n.value);
+  if (missing.length) {
+    match = null;
+    $("#go").textContent = "Try again";
+    setState("idle", `No squeeze from ${missing.join(" and ")}`, "Check the electrodes, then try again");
+    return false;
+  }
+  measured = true;
+  setState("relax", "Good. Now relax");
+  return count(mine, 2);
+}
+
+async function play() {
+  audio ||= new AudioContext(); // browsers allow sound only after a click
+  const mine = match = { start: 0, last: 0 };
+  lead = 0;
+  if (!measured && !await measure(mine)) return;
+  setState("countdown", "Get ready");
+  if (!await count(mine, 3)) return;
+  bell(0);
+  mine.start = mine.last = now;
+  setState("wrestling", "Wrestle!");
+}
+
+function finish() {
+  const winner = lead > 0 ? 0 : 1, seconds = now - match.start;
+  match = null;
+  slam();
+  scores[winner].textContent = ++wins[winner];
+  $("#go").textContent = "Next match";
+  setState("over", `${names[winner].value} wins`, `Pinned in ${seconds.toFixed(1)} s`);
+}
+
+$("#go").onclick = play;
+$("#again").onclick = () => { measured = false; play(); };
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target === document.body && !$("#go").hidden && !$("#go").disabled) { e.preventDefault(); play(); }
+});
+
+const squeeze = (player, force) => [{ type: "clench_start", player, force }, { type: "clench_stop", player }];
+Exg.start({
+  mode: "emg", players: 2, needs: 2,
+  sim: [{ label: "Both squeeze hard for 3 s", event: [0, 1].map(player => ({ type: "clench", player, force: 80, duration: 3 })) },
+    { label: "Player 1 squeezes (hold)", hold: squeeze(0, 70) }, { label: "Player 2 squeezes (hold)", hold: squeeze(1, 70) }],
+  onReady(players) {
+    arms = players.slice(0, 2).map(p => new Arm(p));
+    setState("idle", "Relax your arms"); // the detector learns the rest level in the first second
+  },
+  onLost() {
+    arms = []; match = null; measured = ready = false; lead = 0;
+    $("#go").disabled = true;
+    $("#go").textContent = "Start";
+    setState("idle", "Waiting for a signal");
+  },
+  onSample(player, uV, t) {
+    if (player > 1) return;
+    arms[player].push(uV, t);
+    if (player) return; // one step of the game per sample of player 1
+    now = t;
+    if (!ready && arms.every(a => a.ready)) {
+      ready = true;
+      $("#go").disabled = false;
+      setState("idle", "Ready to wrestle?");
+    }
+    if (document.body.dataset.state !== "wrestling") return;
+    lead += SPEED * (arms[0].effort - arms[1].effort) * Math.min(0.05, Math.max(0, t - match.last));
+    match.last = t;
+    if (Math.abs(lead) >= 1) { lead = Math.sign(lead); finish(); }
+  },
+});
+</script>
+</body>
+</html>

@@ -67,6 +67,11 @@ SCENES = {
         (4, event("startle", bpm=42)), (17, event("set_hr", bpm=55))]),
     "desk-tension-nudge": dict(sim=["emg"], query={"seconds": 60, "speed": 12}, warm=4, seconds=23, gif=(5.5, 8), steps=[
         (2, event("clench", force=30, duration=1.5)), (6, event("clench", force=35, duration=9.5)), (19, event("clench", force=30, duration=1))]),
+    "arm-wrestling": dict(sim=["emg", "--players", "2"], warm=3, seconds=24, gif=(12.5, 8), steps=[
+        (1, click("#go")), (1.5, event("clench", player=0, force=85, duration=3)), (1.6, event("clench", player=1, force=70, duration=3)),
+        (10, event("clench_start", player=0, force=52)), (10.1, event("clench_start", player=1, force=62)),
+        (13.5, event("clench_start", player=0, force=84)), (14, event("clench_start", player=1, force=46)), (16.5, event("clench_start", player=1, force=30)),
+        (20.5, event("clench_stop", player=0)), (20.6, event("clench_stop", player=1))]),
     "eyes-closed-lamp": dict(sim=["eeg"], warm=6, seconds=25, gif=(8, 7.5), steps=[
         (6.5, event("eyes_closed")), (15.5, event("eyes_open"))]),
 }
