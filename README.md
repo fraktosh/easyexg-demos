@@ -25,6 +25,7 @@ biosignal board. Everything runs in simulation first, so you need no hardware to
 <td width="33%" valign="top"><a href="demos/arm-wrestling"><img src="media/arm-wrestling.gif" alt="Arm wrestling" width="100%"></a><br><b><a href="demos/arm-wrestling">Arm wrestling</a></b> (EMG)<br>Two players, two boards. The harder squeeze wins. <a href="media/arm-wrestling.mp4">Video</a></td>
 </tr>
 <tr>
+<td width="33%" valign="top"><a href="demos/ecgbeats"><img src="media/ecgbeats.gif" alt="ECGBeats" width="100%"></a><br><b><a href="demos/ecgbeats">ECGBeats</a></b> (ECG)<br>Your heartbeat picks a song, and a spider finds new genres. <a href="media/ecgbeats.mp4">Video</a></td>
 <td width="33%" valign="top"><a href="demos/easyexg-bridge"><img src="media/easyexg-bridge.gif" alt="EasyEXG bridge" width="100%"></a><br><b><a href="demos/easyexg-bridge">EasyEXG bridge</a></b> (any)<br>Firmware and bridge that connect the real board. <a href="media/easyexg-bridge.mp4">Video</a></td>
 </tr>
 </table>
@@ -50,7 +51,7 @@ Every demo needs one kind of signal. Stop the simulator and start it again in th
 | staring-contest | `exgsim --mode eog --players 2` |
 | wink-clicker, blink-shutter | `exgsim --mode eog` |
 | poker-face | `exgsim --mode ecg --players 4` |
-| fear-meter (open `index.html?preview=1`), heart-on-sleeve | `exgsim --mode ecg` |
+| fear-meter (open `index.html?preview=1`), heart-on-sleeve, ecgbeats (needs the internet) | `exgsim --mode ecg` |
 | desk-tension-nudge (open `index.html?speed=10`) | `exgsim --mode emg` |
 | arm-wrestling | `exgsim --mode emg --players 2` |
 | eyes-closed-lamp | `exgsim --mode eeg` |
@@ -71,7 +72,7 @@ connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-play
 | [`src/exgdetect`](src/exgdetect) | Detectors: blinks, left/right looks, heartbeats, heart-rate spikes, clenches, tension, alpha waves |
 | [`demos/shared/exgdetect.js`](demos/shared/exgdetect.js) | The same detectors in JavaScript. A test compares both, event by event |
 | [`demos/shared/peeps.js`](demos/shared/peeps.js) | The people in the demos. Their faces change with the signal |
-| [`demos`](demos) | The ten demos, each with a README and tests. Plain HTML and JavaScript, no build step |
+| [`demos`](demos) | The eleven demos, each with a README and tests. Plain HTML and JavaScript, no build step |
 | [`METRICS.md`](METRICS.md) | Precision, recall and latency, on simulated and on real public recordings |
 
 ### How good are the detectors?
@@ -206,3 +207,7 @@ drawings from [react-peeps](https://github.com/CeamKrier/react-peeps), which is 
 [MIT license](demos/shared/peeps.LICENSE.txt). The clasped hands in Arm wrestling are adapted from a drawing by
 [OpenMoji](https://openmoji.org), and [that file](demos/arm-wrestling/hands.js) is under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Song names and clips in ECGBeats come from the iTunes Search API, and the sound of each song from
+[ReccoBeats](https://reccobeats.com). The MIT license does not cover them. The clips are streamed from Apple and are not
+in this repository.

@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECGBeats</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+  :root { --sun: #ffc84a; --ink: #17151c; --ink-2: #5d5233; --paper: #fffaf0; --red: #d83a22; --line: #e3d9c2; --grey: #8d8677; }
+  body { background: var(--sun); color: var(--ink); min-height: 100vh; min-height: 100dvh; }
+  main { display: grid; grid-template-columns: minmax(0, 36vw) minmax(0, 1fr); gap: 3vw; padding: 0 5vw 0 2vw; min-height: 0; }
+  #peep { align-self: end; width: 100%; height: min(86vh, 46vw); display: block; }
+  .view { align-self: center; padding: 4vh 0; min-width: 0; }
+  h1 { font-size: clamp(40px, 5.6vw, 84px); line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+  h2 { font-size: clamp(28px, 3.4vw, 50px); line-height: 1.08; font-weight: 800; letter-spacing: -.015em; overflow-wrap: anywhere; }
+  .lead { font-size: clamp(17px, 1.6vw, 23px); margin-top: 10px; max-width: 34em; }
+  .small { font-size: 14px; color: var(--ink-2); max-width: 46em; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #902217; outline-offset: 3px; }
+  /* The map stays beside the song so you can see the web grow. */
+  [data-view="setup"] main, [data-view="song"] main { grid-template-columns: minmax(0, 32vw) minmax(0, 1fr); padding: 0 4vw; gap: 0 4vw; }
+  #setup { padding-bottom: 0; }
+  [data-view="song"] main { grid-template-rows: 1fr 0; }
+  #song { padding: 10px 0; }
+  #song .row { margin-top: 14px; gap: 8px; }
+  #song .big { font-size: 17px; padding: 10px 16px; }
+  #song .lead { font-size: 17px; }
+  #song h2 { font-size: clamp(26px, 2.9vw, 40px); }
+  #setup .small { margin-top: 16px; }
+  [data-view="setup"] #peep { grid-area: 2 / 1; height: 40vh; }
+  [data-view="song"] #peep, [data-view="reading"] #map, [data-view="results"] #map { display: none; }
+  #map { grid-area: 1 / 2 / 3 / 3; position: relative; min-width: 0; margin: 3vh 0; }
+  #map .axis { position: absolute; font-size: 14px; font-weight: 600; color: var(--ink-2); left: 50%; translate: -50% 0; }
+  #map .bottom { bottom: 0; } #map .side { left: 0; top: 50%; translate: 0 -50%; writing-mode: vertical-rl; rotate: 180deg; }
+  #map .right { left: auto; right: 0; rotate: none; }
+  #field { position: absolute; inset: 30px; overflow: auto; }
+  #web { position: relative; height: 100%; overflow: clip; }
+  #silk, #words { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #silk { stroke: var(--ink); stroke-width: 2; fill: none; }
+  #frame { opacity: .3; stroke-width: 1.5; }
+  #threads { stroke-width: 3; stroke-linecap: round; }
+  #words > *, #spider { position: absolute; translate: -50% -50%; }
+  #words button { width: max-content; max-width: calc(100% - 12px); white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+    font: 800 var(--size)/1.2 system-ui; letter-spacing: -.025em; background: var(--sun); padding: .22em .38em; border: 0; border-radius: 100px; color: var(--ink); }
+  #words button:focus-visible { outline-offset: -2px; }
+  #words button:hover:enabled, #words .current { background: var(--ink); color: var(--paper); }
+  #words * { transition: none !important; }  /* or the sizes measured in drawMap are the old ones, with reduced motion */
+  #words button:disabled { cursor: default; opacity: 1; }
+  #words i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); opacity: .26; }
+  #spider { pointer-events: none; width: 74px; overflow: visible; }
+  #spider.walking g:first-child path { animation: scuttle .22s ease-in-out 4 alternate; } #spider.walking g:first-child path + path { animation-delay: -.11s; }
+  @keyframes scuttle { from { translate: 0 -3px; } to { translate: 0 4px; } }
+  #words .new { animation: arrive .5s .2s backwards cubic-bezier(.3, 1.6, .6, 1); } @keyframes arrive { from { scale: 0; } }
+  #found { margin-top: 10px; overflow-wrap: anywhere; }
+  #play { min-width: 76px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; }
+  .big { border: 2px solid var(--ink); border-radius: 999px; padding: 12px 28px; font-size: clamp(17px, 1.5vw, 21px); font-weight: 750; background: transparent; color: var(--ink); }
+  .big.main { background: var(--ink); color: var(--paper); } .big.love { background: var(--red); border-color: var(--red); color: #fff; }
+  .big:disabled { opacity: .4; cursor: default; }
+  .link { border: 0; background: none; padding: 6px 2px; color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+  .pulse { display: flex; align-items: center; gap: 2vw; }
+  #heart { width: clamp(120px, 17vw, 250px); flex: none; transition: scale .1s; } #heart path { fill: var(--red); } .beat { animation: beat .42s ease-out; }
+  @keyframes beat { 0% { scale: 1; } 22% { scale: 1.16; } 100% { scale: 1; } }
+  #rate { font-size: clamp(64px, 10vw, 150px); font-weight: 800; line-height: .9; letter-spacing: -.03em; } .pulse small { display: block; font-size: clamp(16px, 1.5vw, 22px); font-weight: 600; }
+  .bar { height: 12px; border-radius: 6px; background: rgb(23 21 28 / .16); margin-top: 28px; max-width: 560px; } .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--ink); transition: width .5s; }
+  .song { display: grid; gap: 16px; }
+  .song h2, .artist { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .record { width: min(17vw, 26vh); animation: spin 3.2s linear infinite paused; }
+  .playing .record { animation-play-state: running; }
+  @keyframes spin { to { rotate: 360deg; } }
+  .artist { font-size: clamp(18px, 1.9vw, 28px); font-weight: 600; margin-top: 6px; }
+  .store { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; } .store img { height: 40px; display: block; }
+  .nod { animation: nod .5s ease-out; transform-box: fill-box; transform-origin: 50% 90%; } @keyframes nod { 30% { rotate: 5deg; translate: 0 10px; } }
+  /* Results */
+  [data-view="results"] main { display: block; padding: 0 5vw; } [data-view="results"] #peep { display: none; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 10px 42px; margin-top: 10px; } .tiles b { display: block; font-size: clamp(30px, 3.2vw, 46px); line-height: 1.1; }
+  .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; align-items: start; }
+  .chart { background: var(--paper); border-radius: 18px; padding: 12px 16px; } .chart.wide { grid-column: 1 / -1; } .chart h3 { font-size: 18px; margin-bottom: 2px; }
+  .bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(30px, 1fr) max-content; gap: 4px 8px; align-items: center; margin-top: 8px; font-size: 14px; }
+  .track { border-left: 1px solid var(--grey); height: 20px; } .track i { display: block; height: 100%; background: var(--red); border-radius: 0 4px 4px 0; } .track i.plain { background: var(--grey); }
+  .bars .num { font-weight: 650; } .bars small { font-weight: 400; color: #6a6353; }
+  .scroll { overflow: auto; max-height: 12vh; margin-top: 6px; } table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  #results { padding: 10px 0; } #results h1 { font-size: 42px; }
+  #results .lead { font-size: 16px; max-width: none; }
+  .bars > :nth-child(3n+1) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #results .row { margin-top: 10px; }
+  #voting { gap: 8px; } #voting .big { padding: 12px 20px; }
+  @media (max-width: 920px) {
+    main, [data-view="setup"] main, [data-view="song"] main { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 4vw; }
+    [data-view="setup"] main { grid-template-rows: auto 1fr; }
+    [data-view="song"] main { grid-template-rows: 1fr auto; }
+    [data-view="setup"] #peep { display: none; }
+    #map { grid-area: auto; margin: 6px 0; min-height: 240px; }
+    #field { inset: 22px 18px; } #map .axis { font-size: 12px; }
+    #song .big { padding: 10px 12px; font-size: 16px; }
+    #peep { order: 2; height: 34vh; } .view { padding: 2vh 0 1vh; }
+    #setup .small, .row, .lead, .store { margin-top: 10px; }
+    .big { padding: 10px 15px; } .row { gap: 8px; }
+    .song { grid-template-columns: 24vw minmax(0, 1fr); gap: 12px; }
+    .record { width: 24vw; } #song { padding: 0 0 10px; }
+    .charts { grid-template-columns: minmax(0, 1fr); max-height: 48dvh; overflow: auto; }
+    .tiles { gap: 8px 16px; font-size: 13px; } .tiles b { font-size: 24px; }
+    #results h1 { font-size: 30px; } #results .lead { font-size: 14px; }
+    .exg-foot { padding: 6px 12px; gap: 4px; } .exg-sim { gap: 4px; }
+    .exg-sim span { display: none; } .exg-sim button { font-size: 12px; padding: 4px 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .playing .record, .beat, .nod, .walking path, #words .new { animation: none !important; } }
+</style>
+</head>
+<body data-view="setup">
+<main>
+  <svg id="peep" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
+
+  <section class="view" id="setup">
+    <h1>ECGBeats</h1>
+    <p class="lead">Pick a genre. Like a song to uncover more music on the web.</p>
+    <div class="row"><button class="big main" id="go" disabled>Surprise me</button><button class="link" data-open="results">Results</button></div>
+    <p class="small">Does your pulse help pick a song? We compare picks with and without it. Votes and heart rates stay in this browser.</p>
+  </section>
+
+  <section id="map" aria-label="Genre map">
+    <span class="axis">Electric</span><span class="axis bottom">Acoustic</span>
+    <span class="axis side">For listening</span><span class="axis side right">For dancing</span>
+    <div id="field"><div id="web">
+      <svg id="silk" aria-hidden="true"><g id="frame"></g><g id="threads"></g><path id="walk"/></svg>
+      <div id="words"></div>
+      <svg id="spider" viewBox="-60 -44 120 88" aria-hidden="true">
+        <g fill="none" stroke="#17151c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M-20-8-38-24-50-12M-23 9-44 10-52 25M23 1 45-6 56 8M18 17 34 25 38 40"/><path d="M-23 1-45-6-56 8M-18 17-34 25-38 40M20-8 38-24 50-12M23 9 44 10 52 25"/>
+        </g>
+        <circle cy="2" r="25" fill="#17151c"/>
+        <path d="M-25-4C-25-38 25-38 25-4" fill="none" stroke="#17151c" stroke-width="11"/><path d="M-25-4C-25-38 25-38 25-4" fill="none" stroke="#d83a22" stroke-width="5"/>
+        <g fill="#d83a22" stroke="#17151c" stroke-width="3"><rect x="-33" y="-10" width="12" height="22" rx="6"/><rect x="21" y="-10" width="12" height="22" rx="6"/></g>
+        <g fill="#fffaf0"><circle cx="-8" r="7.5"/><circle cx="8" r="7.5"/></g><g fill="#17151c"><circle cx="-6.5" cy="1" r="3.4"/><circle cx="9.5" cy="1" r="3.4"/></g>
+        <path d="M-6 13Q0 18 6 13" fill="none" stroke="#fffaf0" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    </div></div>
+  </section>
+
+  <section class="view" id="reading" hidden>
+    <div class="pulse"><svg id="heart" viewBox="0 0 100 92" aria-hidden="true"><path d="M50 90C8 60 0 40 4 24 9 4 36-2 50 20 64-2 91 4 96 24 100 40 92 60 50 90Z"/></svg>
+      <div><span id="rate">–</span><small>beats per minute</small></div></div>
+    <div class="bar"><i id="progress"></i></div>
+    <p class="lead" id="reading-text" role="status"></p>
+    <div class="row"><button class="link" type="button" data-open="setup">Start over</button></div>
+  </section>
+
+  <section class="view" id="song" hidden>
+    <div class="song">
+      <svg class="record" viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle r="100" fill="#17151c"/>
+        <g fill="none" stroke="#37343f" stroke-width="2"><circle r="89"/><circle r="78"/><circle r="67"/></g>
+        <circle r="52" fill="#d83a22"/>
+        <path transform="scale(.34) translate(-50 -46)" fill="#fffaf0" d="M50 90C8 60 0 40 4 24 9 4 36-2 50 20 64-2 91 4 96 24 100 40 92 60 50 90Z"/>
+      </svg>
+      <div>
+        <p class="small" id="verdict" role="status"></p>
+        <h2 id="title"></h2><p class="artist" id="artist"></p>
+        <div class="store"><a id="store" target="_blank" rel="noopener"><img alt="Listen on Apple Music" src="https://toolbox.marketingtools.apple.com/api/badges/listen-on-apple-music/badge/en-us?size=250x83"></a>
+          <span class="small">Clip provided courtesy of iTunes</span></div>
+      </div>
+    </div>
+    <p class="lead" id="song-text" role="status"></p>
+    <p class="small" id="found" role="status"></p>
+    <div class="row" id="voting"><button class="big" id="play" type="button">Pause</button><button class="big" id="no" type="button">Not for me</button><button class="big love" id="yes" type="button">Love it</button></div>
+    <div class="row" id="after" hidden><button class="big main" type="button" data-open="setup">Next person</button><button class="big" id="more" type="button">Another song</button><button class="link" type="button" data-open="results">Results</button></div>
+  </section>
+
+  <section class="view" id="results" hidden></section>
+</main>
+<script src="../shared/exgdetect.js"></script>
+<script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
+<script src="songs.js"></script>
+<script src="web.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), el = Exg.el;
+const READ = Exg.option("read", 10, 3, 60);         // seconds of heartbeat before each pick
+const BLIND = Exg.option("random", 1 / 3, 0, 1);
+const ENOUGH = 30;
+const KEY = "ecgbeats-votes", FOUND = "ecgbeats-songs", LINKS = "ecgbeats-threads";
+function load(key) {
+  try { const rows = JSON.parse(localStorage.getItem(key)); if (Array.isArray(rows)) return rows; } catch {}
+  return [];
+}
+function save(key, rows) {
+  try { localStorage.setItem(key, JSON.stringify(rows)); }
+  catch { if (key === KEY) alert("This browser does not let the page save votes."); }
+}
+
+const base = SONGS.map(GenreWeb.song).filter(Boolean), original = GenreWeb.catalogue(base);
+const starters = GenreWeb.starters(original);
+let found = load(FOUND).filter(row => GenreWeb.song(row) && !base.some(s => s.id === row[0])).slice(-500);
+let web = GenreWeb.catalogue(base.concat(found.map(GenreWeb.song)));
+let links = load(LINKS).filter(pair => Array.isArray(pair) && pair.length === 2 && pair.every(g => web.x.has(g)));
+const newGenres = () => web.names.filter(g => !original.x.has(g));
+const visible = () => new Set([...starters, ...newGenres(), ...links.flat()]);
+
+// Votes made with the simulator are kept apart from real ones.
+const FIELDS = ["time", "visit", "try", "picked_by", "liked", "heart_rate", "song_tempo", "genre", "year", "title", "artist", "song_id", "seconds_heard", "simulated", "web"];
+function allVotes() {
+  return load(KEY).filter(v => v && typeof v.liked === "boolean" && typeof v.simulated === "boolean"
+    && ["heart", "random", "no heart"].includes(v.picked_by) && Number.isInteger(v.try)
+    && ["visit", "title", "artist", "genre"].every(k => typeof v[k] === "string")
+    && Number.isFinite(v.song_tempo) && Number.isFinite(v.heart_rate));
+}
+const votes = () => allVotes().filter(v => v.simulated === simulated);
+
+// Keep earlier votes in the log, out of the new comparison.
+function compare(list) {
+  const side = kind => {
+    const v = list.filter(x => x.web && x.picked_by === kind), liked = v.filter(x => x.liked).length;
+    return { n: v.length, liked, share: v.length ? liked / v.length : 0 };
+  };
+  const heart = side("heart"), blind = side("no heart"), gap = heart.share - blind.share;
+  const spread = 1.96 * Math.sqrt(heart.share * (1 - heart.share) / (heart.n || 1) + blind.share * (1 - blind.share) / (blind.n || 1));
+  const text = Math.min(heart.n, blind.n) < ENOUGH ? `Too early to say. This needs at least ${ENOUGH} votes of each kind.`
+    : gap - spread > 0 ? "So far, people like more songs with the heartbeat included." : gap + spread < 0 ? "So far, people like more songs without the heartbeat." : "So far, there is no clear difference.";
+  return { heart, blind, text };
+}
+
+let simulated = false, heart = null, view = "setup", turn = 0, lookups = 0;
+let genre = null, historyHere = [], visit = null, heard = new Set(), reading = null, offer = null;
+const audio = new Audio();
+
+const peep = Peeps.into($("peep"), { body: "Hoodie", hair: "ShortCurly", face: "Smile", skin: "#b97a56", shirt: "#2f6f8f" }, "-10 -60 860 1170");
+// Headphones, in the flat style of the drawing.
+peep.part("head").insertAdjacentHTML("beforeend", `<g fill="none" stroke="var(--ink)" stroke-linecap="round"><path d="M262 330C240 40 660 20 672 318" stroke-width="40"/><path d="M262 330C240 40 660 20 672 318" stroke="#d83a22" stroke-width="20"/></g>
+  <g fill="#d83a22" stroke="var(--ink)" stroke-width="12"><rect x="222" y="290" width="76" height="150" rx="36"/><rect x="644" y="284" width="58" height="140" rx="28"/></g>`);
+
+function show(name) {
+  view = document.body.dataset.view = name;
+  for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== name;
+  if (name !== "song") audio.pause();
+  if (name !== "reading") reading = null;
+  if (name === "setup") { turn++; visit = offer = null; peep.face("Smile"); }
+  if (name === "results") { turn++; drawResults(); }
+  if (name === "setup" || name === "song") drawMap();
+}
+
+function grow(g) {
+  if (!web.centres.has(g)) return; // An old discovery can age out while its clip plays.
+  const shown = visible(), hidden = new Set(web.names.filter(h => h !== g && !shown.has(h)));
+  for (const h of web.nearest(web.centres.get(g), hidden).slice(0, 3)) links.push([g, h]);
+  if (!visible().has(g)) links.push([web.nearest(web.centres.get(g), shown)[0], g]);
+  save(LINKS, links);
+  drawMap();
+}
+
+let drawn = null;   // the genres on the map the last time, so that new ones can pop in
+function drawMap() {
+  const field = $("field"), width = field.clientWidth;
+  if (width < 80) return;
+  const current = view === "song" && web.x.has(offer.song.genre) ? offer.song.genre : null, shown = visible();
+  if (current) shown.add(current);
+  const words = $("words"), nodes = new Map(), focused = words.querySelector(":focus")?.textContent;
+  for (const name of web.names) {
+    const node = shown.has(name) ? el("button", { textContent: name, disabled: !heart || view !== "setup",
+      className: name === current ? "current" : drawn && !drawn.has(name) ? "new" : "", onclick: () => start(name) }) : el("i");
+    nodes.set(name, node);
+  }
+  words.replaceChildren(...nodes.values());
+  drawn = shown;
+  const spider = $("spider"), webBox = $("web");
+  let size = Math.min(32, Math.round(16 + width / 45)), height = field.clientHeight, points;
+  // Reserve space for the spider above the current song. Place dots last.
+  do {
+    webBox.style.setProperty("--size", size + "px");
+    const boxes = [{ name: current, w: Math.max(68, (nodes.get(current)?.offsetWidth || 0) + 8),
+      h: 52 + (nodes.get(current)?.offsetHeight || 0) }];
+    for (const [name, node] of nodes) if (name !== current)
+      boxes.push({ name, w: node.offsetWidth + 8, h: node.offsetHeight + 5 });
+    for (const b of boxes) b.w = Math.min(b.w, width);   // or a long name never fits in a narrow window
+    boxes.sort((a, b) => b.h - a.h || b.w - a.w);
+    points = GenreWeb.layout(web, boxes, width, height);
+    if (size > 13) size = Math.max(13, size - 2);
+    else if (!points) height += 100;
+  } while (!points);
+  webBox.style.height = height + "px";
+  const at = (node, x, y) => { node.style.left = x + "px"; node.style.top = y + "px"; };
+  for (const [name, node] of nodes) {
+    const p = points.get(name);
+    if (name === current) p.y += 25;
+    at(node, p.x, p.y);
+    if (focused === name) node.focus({ preventScroll: true });
+  }
+  const target = points.get(current), centre = { x: width / 2, y: height / 2 };
+  const end = { x: target.x, y: target.top + 25 };
+  /** A thread of silk. It sags towards the middle of the web. */
+  function thread(group, a, b, sag = .1) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path"), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+    path.setAttribute("d", `M${a.x} ${a.y}Q${x + (centre.x - x) * sag} ${y + (centre.y - y) * sag} ${b.x} ${b.y}`);
+    $(group).append(path);
+  }
+  $("frame").replaceChildren(); $("threads").replaceChildren();
+  const corners = [...Array(10)].map((_, i) => ({ x: centre.x * (1 + 1.02 * Math.cos(i * Math.PI / 5 + .2)), y: centre.y * (1 + 1.02 * Math.sin(i * Math.PI / 5 + .2)) }));
+  const along = (p, share) => ({ x: centre.x + (p.x - centre.x) * share, y: centre.y + (p.y - centre.y) * share });
+  corners.forEach((p, i) => {
+    thread("frame", centre, p, 0);
+    for (const share of [.2, .42, .68, .96]) thread("frame", along(p, share), along(corners[(i + 1) % corners.length], share), .22);
+  });
+  for (const [a, b] of links) thread("threads", points.get(a), points.get(b));
+  const from = points.get(offer?.previous) || centre;
+  $("walk").setAttribute("d", current ? `M${from.x} ${from.y}L${end.x} ${end.y}L${target.x} ${target.y}` : "");
+  at(spider, end.x, end.y);
+  if (current && !offer.walked && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    spider.animate([{ transform: `translate(${from.x - end.x}px, ${from.y - end.y}px)` }, { transform: "none" }], 900);
+    spider.classList.remove("walking"); void spider.getBoundingClientRect(); spider.classList.add("walking");
+    offer.walked = true;
+  }
+}
+new ResizeObserver(drawMap).observe($("field"));
+
+function read(text) {
+  turn++;
+  show("reading");
+  reading = { rates: [], from: null };
+  $("progress").style.width = "0";
+  $("reading-text").textContent = text;
+  peep.face("Calm");
+}
+
+function beat(e) {
+  for (const [node, name] of [[$("heart"), "beat"], [peep.part("head"), "nod"]]) { node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); }
+  if (e.hr === null) return;
+  $("rate").textContent = Math.round(e.hr);
+  if (!reading) return;
+  reading.from ??= e.t;
+  reading.rates.push(e.hr);
+  const done = (e.t - reading.from) / READ;
+  $("progress").style.width = `${Math.min(100, 100 * done)}%`;
+  if (done < 1) return;
+  const sorted = reading.rates.sort((a, b) => a - b);
+  suggest(sorted[sorted.length >> 1]);
+}
+
+// Both Apple endpoints use script callbacks. Reserve six calls a minute for playback.
+const calls = [];
+async function apple(path, params) {
+  while (true) {
+    const now = Date.now();
+    while (calls.length && calls[0] <= now - 60000) calls.shift();
+    if (calls.length < (path === "lookup" ? 20 : 14)) { calls.push(now); break; }
+    await new Promise(resolve => setTimeout(resolve, calls[0] + 60000 - now));
+  }
+  return new Promise(resolve => {
+    const name = `appleAnswer${++lookups}`, query = new URLSearchParams({ ...params, country: "us", callback: name });
+    const script = el("script", { src: `https://itunes.apple.com/${path}?${query}` });
+    function finish(answer) {
+      clearTimeout(timer);
+      script.remove();
+      delete window[name];
+      resolve(Array.isArray(answer?.results) ? answer.results : []);
+    }
+    const timer = setTimeout(() => { finish(); window[name] = () => {}; }, 8000);
+    window[name] = finish;
+    script.onerror = () => finish();
+    document.head.append(script);
+  });
+}
+
+async function recco(path, params) {
+  const response = await fetch("https://api.reccobeats.com/v1/" + path + "?" + new URLSearchParams(params),
+    { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) return [];
+  return (await response.json()).content;
+}
+
+let searches = Promise.resolve(), latest;
+async function discover(tracks, source) {
+  if (source !== latest) return;
+  const fresh = tracks.filter(t => t?.id && t.trackTitle && t.artists?.[0]?.name && !web.songs.some(s => s.seed === t.id)).slice(0, 6);
+  if (!fresh.length) return;
+  const features = await recco("audio-features", { ids: fresh.map(t => t.id).join(",") });
+  let added = 0;
+  const genres = [];
+  for (const t of fresh) {
+    if (source !== latest) return;
+    const f = features.find(f => f.id === t.id);
+    if (!f) continue;
+    const results = await apple("search", { term: t.trackTitle + " " + t.artists[0].name, entity: "song", limit: 5, explicit: "No" });
+    const row = GenreWeb.match(t, f, results, web);
+    if (!row || web.songs.some(s => s.id === row[0])) continue;
+    if (!web.x.has(row[3])) {
+      genres.push(row[3]);
+      links.push([source.song.genre, row[3]]);
+    }
+    found = [...found, row].slice(-500);
+    web = GenreWeb.catalogue(base.concat(found.map(GenreWeb.song)));
+    links = links.filter(pair => pair.every(g => web.x.has(g)));
+    save(FOUND, found); save(LINKS, links);
+    added++;
+    const extra = genres.length === 1 ? " and a new genre, " + genres[0] : genres.length ? ` and ${genres.length} new genres` : "";
+    if (source === offer) $("found").textContent = `The spider found ${added} new song${added === 1 ? "" : "s"}${extra}.`;
+    if (view === "results") drawResults();
+    else drawMap();
+  }
+}
+
+async function suggest(hr) {
+  const mine = ++turn, byHeart = Math.random() >= BLIND, mock = simulated;
+  const listener = { genre, history: historyHere, heard, hr: byHeart ? hr : null, crowd: votes() };
+  let pick, clip;
+  reading = null;
+  $("reading-text").textContent = "Finding a song.";
+  for (let i = 0; i < 3 && !clip; i++) {
+    pick = GenreWeb.pick(web, listener);
+    if (!pick) break;
+    const results = await apple("lookup", { id: pick.song.id });
+    if (mine !== turn) return;
+    clip = results.find(r => GenreWeb.safeClip(r) && (!r.trackId || r.trackId === pick.song.id));
+    heard.add(pick.song.id);
+  }
+  if (!clip) {
+    $("reading-text").textContent = "No more clips available right now. Try another genre.";
+    return;
+  }
+  const song = pick.song;
+  offer = { song, hr, byHeart, heard: 0, voted: false, previous: historyHere.at(-1)?.song.genre, simulated: mock };
+  $("found").textContent = "";
+  show("song");
+  $("title").textContent = song.title;
+  $("artist").textContent = song.artist;
+  $("store").href = clip.trackViewUrl;
+  $("verdict").textContent = `Song ${historyHere.length + 1} for you`;
+  $("song-text").textContent = "";
+  $("voting").hidden = false; $("after").hidden = true;
+  $("yes").disabled = $("no").disabled = true;      // a vote needs at least a bit of the song
+  playing();
+  audio.src = clip.previewUrl;
+  play();
+}
+
+function play() {
+  audio.play().catch(e => { if (e.name === "NotAllowedError") $("song-text").textContent = "Press Play to hear it."; });
+}
+function playing() {
+  document.body.classList.toggle("playing", !audio.paused);
+  $("play").textContent = audio.paused ? "Play" : "Pause";
+}
+for (const name of ["play", "pause", "ended"]) audio.addEventListener(name, playing);
+audio.addEventListener("timeupdate", () => {
+  if (!offer || offer.voted || audio.currentTime <= 0) return;
+  offer.heard = Math.max(offer.heard, audio.currentTime);
+  if ($("yes").disabled) { $("yes").disabled = $("no").disabled = false; $("song-text").textContent = ""; }
+});
+audio.addEventListener("error", () => {
+  if (view === "song" && !offer.voted) {
+    show("reading");
+    $("reading-text").textContent = "This clip does not play. Try another song.";
+  }
+});
+
+// Only after the vote, so knowing the method cannot sway it.
+function reason({ song, hr, byHeart }) {
+  const why = historyHere.length ? "your votes" : genre ? "your genre" : "the genre scores";
+  return byHeart ? `We used ${why} and compared ${Math.round(song.tempo)} bpm with your pulse of ${Math.round(hr)}.`
+    : `We used ${why} and skipped your heartbeat.`;
+}
+
+function vote(liked) {
+  if (view !== "song" || !offer || offer.voted || !offer.heard) return;
+  offer.voted = true;
+  const { song, hr, byHeart } = offer, explanation = reason(offer);
+  historyHere.push({ song, liked });
+  const tries = historyHere.length, all = allVotes();
+  all.push({ time: new Date().toISOString(), visit, try: tries, web: true, picked_by: byHeart ? "heart" : "no heart", liked,
+    heart_rate: Math.round(hr), song_tempo: song.tempo, genre: song.genre, year: song.year, title: song.title,
+    artist: song.artist, song_id: song.id, seconds_heard: Math.round(offer.heard), simulated: offer.simulated });
+  save(KEY, all);
+  if (!liked) return read(explanation);
+  grow(song.genre);
+  const source = offer, seeds = historyHere.filter(v => v.liked).slice(-5).map(v => v.song.seed);
+  // Ask immediately, but let only the latest batch spend spare Apple calls.
+  latest = source;
+  const tracks = recco("track/recommendation", { size: 20, seeds: seeds.join(",") }).catch(() => []);
+  searches = searches.then(async () => discover(await tracks, source)).catch(() => {});
+  $("verdict").textContent = tries === 1 ? "A match on the first try" : `A match after ${tries} songs`;
+  $("song-text").textContent = explanation;
+  $("voting").hidden = true; $("after").hidden = false;
+}
+
+// ---- Results
+function bars(rows) {
+  const box = el("div", { className: "bars" });
+  for (const { name, liked, n, plain } of rows) {
+    const share = n ? Math.round(100 * liked / n) : 0, fill = el("i", { className: plain ? "plain" : "" });
+    fill.style.width = `${share}%`;
+    box.append(el("span", { textContent: name }), el("span", { className: "track", ariaHidden: "true" }, fill),
+      el("span", { className: "num" }, n ? `${share}% ` : "– ", el("small", { textContent: `${liked} of ${n}` })));
+  }
+  return box;
+}
+const group = (list, name, test) => { const v = list.filter(test); return { name, n: v.length, liked: v.filter(x => x.liked).length }; };
+
+function drawResults() {
+  const list = votes(), people = new Set(list.map(v => v.visit)).size, matched = list.filter(v => v.liked), result = compare(list);
+  const first = [...new Map(matched.map(v => [v.visit, v]).reverse()).values()];   // each person's first match
+  const box = $("results"), tile = (value, label) => el("div", {}, el("b", { textContent: value }), label);
+  box.replaceChildren(el("h1", { textContent: "Results" }));
+  if (simulated) box.append(el("p", { className: "lead", textContent: "These votes were made with the simulator. They say nothing about real hearts." }));
+  box.append(el("div", { className: "tiles" }, tile(list.length, list.length === 1 ? "vote" : "votes"), tile(people, people === 1 ? "visit" : "visits"),
+    tile(first.length ? (first.reduce((sum, v) => sum + v.try, 0) / first.length).toFixed(1) : "–", "songs until the first match"),
+    tile(found.length, "songs found"), tile(newGenres().length, "genres found")));
+  const top = [...new Set(list.map(v => v.genre))].map(g => group(list, g, v => v.genre === g)).sort((a, b) => b.n - a.n).slice(0, 8);
+  const charts = el("div", { className: "charts" },
+    el("section", { className: "chart" }, el("h3", { textContent: "Does the heartbeat help?" }), el("p", { id: "answer", textContent: result.text }),
+      bars([{ name: "With heart", ...result.heart }, { name: "No heart", ...result.blind, plain: true }])),
+    el("section", { className: "chart" }, el("h3", { textContent: "Liked, by heart rate" }), bars([["Under 60", 0, 60], ["60 to 74", 60, 75], ["75 to 89", 75, 90], ["90 to 109", 90, 110], ["110 and up", 110, 999]]
+      .map(([name, low, high]) => group(list, name, v => v.heart_rate >= low && v.heart_rate < high)))),
+    el("section", { className: "chart" }, el("h3", { textContent: "Liked, by genre" }), bars(top)));
+  if (list.length) {
+    const row = (tag, cells) => el("tr", {}, ...cells.map(c => el(tag, { textContent: c })));
+    charts.append(el("section", { className: "chart wide" }, el("h3", { textContent: "Every vote" }), el("div", { className: "scroll", tabIndex: 0 }, el("table", {},
+      el("thead", {}, row("th", ["Vote", "Song", "Artist", "Song tempo", "Heart rate", "Picked by"])),
+      el("tbody", {}, ...list.toReversed().map(v => row("td", [v.liked ? "Love it" : "Not for me", v.title, v.artist, Math.round(v.song_tempo), v.heart_rate, v.picked_by])))))));
+  }
+  const exportVotes = el("button", { className: "big", type: "button", textContent: "Download CSV", disabled: !list.length, onclick: download });
+  const clear = el("button", { className: "link", type: "button", textContent: "Delete these votes", hidden: !list.length, onclick() {
+    if (!confirm(`Delete ${list.length} votes from this browser? This cannot be undone.`)) return;
+    save(KEY, allVotes().filter(v => v.simulated !== simulated));
+    drawResults();
+  } });
+  box.append(charts, el("div", { className: "row" }, el("button", { className: "big main", type: "button", textContent: "Back", onclick: () => show("setup") }), exportVotes, clear));
+}
+
+const csv = list => [FIELDS, ...list.map(v => FIELDS.map(f => v[f] ?? ""))].map(r => r.map(c => `"${String(c).replaceAll('"', '""')}"`).join(",")).join("\r\n") + "\r\n";
+function download() {
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv(votes())], { type: "text/csv" }));
+  el("a", { href: url, download: "ecgbeats-votes.csv" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function start(name) {
+  if (!heart || view !== "setup") return;
+  genre = name;
+  visit = Date.now().toString(36); heard = new Set(); historyHere = [];
+  read("Sit still for a moment.");
+}
+$("go").onclick = () => start(null);
+$("play").onclick = () => audio.paused ? play() : audio.pause();
+$("yes").onclick = () => vote(true);
+$("no").onclick = () => vote(false);
+$("more").onclick = () => read("One more. Sit still for a moment.");
+for (const b of document.querySelectorAll("[data-open]")) b.onclick = () => show(b.dataset.open);
+
+Exg.start({
+  mode: "ecg",
+  sim: [{ label: "Calm, 60 bpm", event: { type: "set_hr", bpm: 60 } }, { label: "Normal, 75 bpm", event: { type: "set_hr", bpm: 75 } }, { label: "After dancing, 120 bpm", event: { type: "set_hr", bpm: 120 } }],
+  onReady([p]) {
+    heart = new ExgDetect.HeartDetector(p.fs, { mains: p.mains });
+    simulated = Boolean(p.welcome.mock);
+    $("go").disabled = !web.songs.length;
+    drawMap();
+    if (view === "results") drawResults();
+  },
+  onLost() {
+    heart = null;
+    $("go").disabled = true; drawMap(); $("rate").textContent = "–";
+    if (view === "reading" && reading) { reading = { rates: [], from: null }; $("progress").style.width = "0"; }
+  },
+  onSample(i, uV, t) { if (i === 0 && heart) for (const e of heart.push(uV, t)) if (e.type === "beat") beat(e); },
+});
+</script>
+</body>
+</html>

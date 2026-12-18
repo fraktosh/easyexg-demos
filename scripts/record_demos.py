@@ -13,14 +13,18 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
+import json
 import math
 import subprocess
 import sys
 import tempfile
 import time
+import wave
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "demos"))
@@ -41,6 +45,25 @@ def click(selector):
 def double_blink(sim, page):
     sim.event("blink", duration=0.2, amplitude=250)
     sim.event("blink", duration=0.2, amplitude=250, delay=0.4)
+
+
+def silent_music(page):
+    """ECGBeats with a silent clip, because Apple's clips may not be in a recording. Fixed random numbers make runs alike."""
+    clip = "https://audio-ssl.itunes.apple.com/silence.wav"
+    sound = io.BytesIO()
+    with wave.open(sound, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(bytes(2 * 8000 * 30))
+
+    def apple(route):
+        query = parse_qs(urlparse(route.request.url).query)
+        found = [{"trackId": int(i), "previewUrl": clip, "trackViewUrl": "https://music.apple.com/us/song/" + i} for i in query.get("id", [])]
+        route.fulfill(content_type="text/javascript", body=f"{query['callback'][0]}({json.dumps({'results': found})})")
+
+    page.route("https://itunes.apple.com/**", apple)
+    page.route(clip, lambda route: route.fulfill(content_type="audio/wav", body=sound.getvalue()))
+    page.route("https://api.reccobeats.com/**", lambda route: route.abort())
+    page.add_init_script("let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;")
 
 
 # sim: exgsim options. warm: seconds before the recording starts. steps: (second, action).
@@ -65,6 +88,9 @@ SCENES = {
         (2, double_blink), (9, event("blink", amplitude=220)), (12, double_blink)]),
     "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(6, 7), steps=[
         (4, event("startle", bpm=42)), (17, event("set_hr", bpm=55))]),
+    "ecgbeats": dict(sim=["ecg"], query={"read": 3, "random": 0}, page=silent_music, warm=7, seconds=27, gif=(11, 8.4), steps=[
+        (1.5, click("#words button:text-is('pop')")), (9, click("#no")), (9.2, event("set_hr", bpm=105)), (17, click("#yes")),
+        (19.5, click("#more"))]),
     "desk-tension-nudge": dict(sim=["emg"], query={"seconds": 60, "speed": 12}, warm=4, seconds=23, gif=(5.5, 8), steps=[
         (2, event("clench", force=30, duration=1.5)), (6, event("clench", force=35, duration=9.5)), (19, event("clench", force=30, duration=1))]),
     "arm-wrestling": dict(sim=["emg", "--players", "2"], warm=3, seconds=24, gif=(12.5, 8), steps=[
@@ -139,6 +165,7 @@ def record(name: str, scene: dict, folder: Path) -> None:
         for action in scene.get("before", []):
             action(sim, None)
         page = browser.new_page(viewport=SIZE)
+        scene.get("page", lambda page: None)(page)
         page.goto(harness.page_url(name, sim, **scene.get("query", {})))
         if name == "easyexg-bridge":
             page.evaluate("text => document.querySelector('header').append(Exg.el('p', { textContent: text, style: 'margin-left:auto' }))",
