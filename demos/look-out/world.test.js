@@ -40,7 +40,9 @@ test("same seed and input times, from single steps to uneven batches", () => {
   const expected = run([1 / 120]);
   assert.deepEqual(run([.1]), expected);
   assert.deepEqual(run([.003, .08, .0075, .013, 1 / 31]), expected);
-  assert.notDeepEqual(new World({ seed: 1 }).plan(), new World({ seed: 3 }).plan());
+  const road = seed => new World({ seed }).items.map(i => [i.kind, i.lane, i.z]);
+  assert.deepEqual(road(1), road(1));
+  assert.notDeepEqual(road(1), road(3));
 });
 
 test("turn eases in and out, jump peaks at 1.9, second blink drops into a slide", () => {
@@ -66,7 +68,7 @@ test("turn eases in and out, jump peaks at 1.9, second blink drops into a slide"
   assert.ok(r.duck > 0);
   w.tick(.1);
   assert.equal(r.duck, 0);
-  assert.deepEqual(w.takeEvents().map(e => e.type), ["steer", "jump", "land", "jump", "duck", "land"]);
+  assert.deepEqual(w.takeEvents().map(e => e.type).filter(type => type !== "carrot"), ["steer", "jump", "land", "jump", "duck", "land"]);
 });
 
 function lookDelay(from, to) {
@@ -77,15 +79,18 @@ function lookDelay(from, to) {
 // Watch the actual drawings as they go by, independently of the course generator.
 function checkRoad(w) {
   const r = w.runner;
+  if (w.drops) w.fed = w.time + 1;
   for (const item of w.items) {
     const dz = w.distance - item.z;
     if (dz < 0) break;
-    if ((item.kind === "carrot" || item.kind === "gold") && dz > .7 && !item.taken) {
+    // The drops pull in the side lanes too, but nobody has to get every one of those.
+    if ((item.kind === "carrot" || item.kind === "gold") && dz > .7 && !item.taken && !item.pulled && w.time > (w.fed || 0)) {
       assert.ok(w.items.some(i => i.z === item.z && i.lane === -item.lane && i.taken),
         `missed carrot ${item.id} at ${w.time}`);
     }
     if (dz > item.length || !item.length || Math.abs(item.x - r.x) > 1.5) continue;
     assert.notEqual(item.kind, "chart");
+    assert.ok(item.kind !== "wall" || item.passed);
     if (item.kind === "onion") assert.ok(r.y > 1.1);
     if (item.kind === "mascara") assert.ok(r.grounded && r.duck > .9);
   }
@@ -185,12 +190,58 @@ test("three crashes end the run, once", () => {
 test("shades absorb one hit, then a crash costs a life", () => {
   const w = new World();
   until(w, () => w.runner.shield, true, 80);
-  assert.ok(w.time >= 59);
+  assert.deepEqual(w.takeEvents().filter(e => e.type === "heal"), [{ type: "heal", what: "shades", lives: 3 }]);
   until(w, () => !w.runner.shield);
   assert.ok(w.takeEvents().some(e => e.type === "shield"));
   assert.equal(w.lives, 3);
   until(w, () => w.lives < 3);
   assert.equal(w.lives, 2);
+});
+
+test("carrots mend an eye, and each one takes more", () => {
+  const w = new World();
+  until(w, () => w.lives === 2);
+  assert.equal(w.meter, w.carrots);
+  until(w, () => w.lives === 3, true, 60);
+  const heal = w.takeEvents().filter(e => e.type === "heal");
+  assert.deepEqual(heal, [{ type: "heal", what: "life", lives: 3 }]);
+  assert.ok(w.carrots >= 120 && w.meter < 15 && w.full === 240);
+});
+
+test("the drops pull in the carrots of all lanes", () => {
+  const w = new World({ seed: 4 });
+  until(w, () => w.drops > 0, true, 60);
+  const ahead = w.items.filter(i => i.kind === "carrot" && i.z > w.distance + 12 && i.z < w.distance + 40);
+  assert.ok(ahead.some(i => i.lane < 0) && ahead.some(i => i.lane > 0));
+  until(w, () => ahead.every(i => i.z < w.distance - 1), true);
+  assert.ok(ahead.filter(i => i.taken).length >= .9 * ahead.length);
+});
+
+test("corners: a look turns, a late look saves, no look crashes and the runner turns alone", () => {
+  for (const mode of ["early", "late", "never"]) {
+    const w = new World({ seed: 2 });
+    const turn = () => w.items.find(i => i.kind === "turn" && !i.passed);
+    until(w, () => turn() && turn().z - w.distance < 9, true, 20);
+    const { lane, z } = turn(), lives = w.lives;
+    const walls = w.items.filter(i => i.kind === "wall" && i.z > z && i.z < z + 3);
+    assert.deepEqual(walls.map(i => i.lane).sort(), [0, -lane].sort());
+    assert.ok(!w.items.some(i => i.length && i.kind !== "wall" && i.z > z && i.z < z + 2.4 * w.speed));
+    w.takeEvents();
+    if (mode === "early") w.steer(lane);
+    if (mode === "late") {
+      until(w, () => w.phase === "close");
+      w.steer(-lane, .3);
+      assert.equal(w.phase, "close");
+      w.tick(.1); w.steer(lane, .35);
+      assert.equal(w.phase, "run");
+    }
+    until(w, () => w.items.find(i => i.z === z && i.kind === "turn").passed);
+    const types = w.takeEvents().map(e => e.type);
+    assert.deepEqual(types.filter(type => type === "crash" || type === "saved"), { early: [], late: ["saved"], never: ["crash"] }[mode]);
+    assert.equal(types.filter(type => type === "turn").length, 1);
+    assert.equal(w.lives, lives - (mode === "never"));
+    if (mode === "early") { w.steer(0); w.tick(.6); assert.equal(w.phase, "run"); }  // an early look back is fine
+  }
 });
 
 test("lessons wait for success, forgive late blinks, and finish on open road", () => {
@@ -242,9 +293,9 @@ test("speed, stages, drops, signs and the renderer's moving window", () => {
       if (e.type === "stage") stages.push([w.stage, w.time]);
       if (e.type === "pick" && e.kind === "drops") drops.push(w.time);
     }
-    const remaining = Math.max(0, (drops.at(-1) ?? -5) + 5 - w.time);
+    const remaining = Math.max(0, (drops.at(-1) ?? -6) + 6 - w.time);
     assert.ok(Math.abs(w.drops - remaining) < 1e-7);
-    assert.equal(w.slow, remaining > 1e-7 ? .65 : 1);
+    assert.equal(w.slow, remaining > 1e-7 ? .85 : 1);
 
     if (w.time % .25 === 0) {
       let z = w.distance - 12;
@@ -252,7 +303,6 @@ test("speed, stages, drops, signs and the renderer's moving window", () => {
         assert.ok(item.z >= z && item.z <= w.distance + 90);
         z = item.z;
         assert.ok(Number.isInteger(item.variant) && item.variant >= 0 && item.variant < 8);
-        if (item.kind === "shades" && w.runner.shield) assert.ok(item.taken);
         if (item.kind === "chart") charts.add(item.length);
         if (item.kind === "mascara" && z <= w.distance) {
           const lanes = w.items.filter(i => i.z === z).length;
@@ -507,7 +557,7 @@ function playRun(seed, level, crashes) {
       const look = row.act === "steer", lane = w.runner.lane;
       const delay = look ? lookDelay(lane, row.lane) : .27;
       const gap = row.at - w._road;
-      const eta = gap + .35 * Math.min(w.drops, gap / .65);
+      const eta = gap + .15 * Math.min(w.drops, gap / .85);
       if (eta <= .36 + .3 + delay) {
         attempted = row;
         if (look ? lane !== row.lane : w.plan()?.act === row.act) {
@@ -536,16 +586,18 @@ test("200 seeds with missed movements, early returns and natural blinks", () => 
     times.sort((a, b) => a - b);
     const median = (times[99] + times[100]) / 2;
     const deaths = crashes.filter(c => c.fatal);
-    const [charts, onions, wands] = ["chart", "onion", "mascara"].map(k => deaths.filter(c => c.kind === k).length);
+    const [charts, onions, wands, corners] = ["chart", "onion", "mascara", "wall"].map(k => deaths.filter(c => c.kind === k).length);
     const counts = new Map();
     for (const { phrase } of crashes) {
       phrases.add(phrase);
       counts.set(phrase, (counts.get(phrase) || 0) + 1);
     }
     const worst = Math.max(...counts.values());
-    console.log(level.name, { median: median.toFixed(1), charts, onions, wands, worst });
-    assert.equal(charts + onions + wands, 200);
-    assert.equal(crashes.length, 600);
+    console.log(level.name, { median: median.toFixed(1), charts, onions, wands, corners, worst });
+    const [low, high] = { beginner: [40, 90], casual: [100, 230], good: [180, 400] }[level.name];
+    assert.ok(median > low && median < high);
+    assert.equal(charts + onions + wands + corners, 200);
+    assert.ok(crashes.length >= 600);
     assert.ok(worst <= 3 * crashes.length / phrases.size);
   }
   assert.ok(phrases.size >= 24);

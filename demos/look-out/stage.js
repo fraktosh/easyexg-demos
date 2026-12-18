@@ -29,6 +29,7 @@ const LookOutStage = (() => {
   const angle = scene => scene === "front" ? PI : scene === "over" ? PI - .48 : 0;
   const D = 30, crest = 34, compression = .009;
   const horizon = 49, fall = .016;
+  const INNER = 2.4, EDGE = 3.72;  // at a corner: from the inner lane, where the runner turns, and from the kerb to the middle
 
   function camera(out, aspect, turn, sit) {
     const portrait = smooth(clamp((1.45 - aspect) / .85));
@@ -435,7 +436,7 @@ void main() {
   function geometry() {
     const tube = [[-.5, 0], [-.5, .45], [-.46, .5], [.46, .5], [.5, .45], [.5, 0]];
     return {
-      road: new Batch(strip(8), 1), strip: new Batch(strip(), 8), blob: new Batch(disc(28), 384),
+      road: new Batch(strip(8), 12), strip: new Batch(strip(), 40), blob: new Batch(disc(28), 384),
       bud: new Batch(sphere(10), 768), ball: new Batch(sphere(16), 640), globe: new Batch(sphere(56), 8),
       box: new Batch(rounded(0), 512), panel: new Batch(rounded(.105), 384),
       tube: new Batch(lathe(tube, 16), 768), hoop: new Batch(ring(48, .033), 12),
@@ -493,6 +494,8 @@ void main() {
       this.scene = "";
       this.crash = this.land = this.jump = this.save = 10;
       this.whip = this.punch = this.wave = this.burst = this.broken = 10;
+      this.bend = null;  // the last corner: its side, and where it was
+      this.heading = 0;
       this.gold = new Set();
       this.fadingGold = new Set();
       this.breakAt = 0;
@@ -547,9 +550,14 @@ void main() {
         this.broken = this.reduced ? 10 : 0;
         this.breakAt = this.lastDistance || 0;
       }
+      if (e.type === "turn") {
+        this.bend = { side: e.lane, at: this.previous.distance, age: this.reduced ? 1 : 0 };
+        this.heading += e.lane;
+      }
       if (this.reduced) return;
       switch (e.type) {
         case "near": this.whip = 0; break;
+        case "heal": this.burst = this.save = 0; break;
         case "stare": if (e.state === "held") this.burst = 0; break;
         case "stage": this.wave = 0; break;
         case "land": this.land = 0; break;
@@ -858,13 +866,14 @@ void main() {
 
     // Keep a stable sample of each trail. Add the intervening carrots only
     // when their projected silhouettes have room, including on a jump arc.
-    trailItems(world) {
+    trailItems(world, low, high) {
       const p = this.camera;
       let count = 0;
       for (let pass = 0; pass < 2; pass++) {
         for (const item of world.items) {
           const z = item.z - world.distance;
-          if (z > horizon || count === this.trail.length) break;
+          if (z > horizon || item.z >= high || count === this.trail.length) break;
+          if (item.z < low) continue;
           if (item.taken || z < -1 || (item.kind !== "carrot" && item.kind !== "gold")) continue;
           if (this.visible.has(item) !== (pass === 0)) continue;
           const spot = screen(p, item.x - p.x, item.y, z, this.trail[count]);
@@ -892,14 +901,74 @@ void main() {
       }
     }
 
-    items(world) {
-      const items = world.items;
-      if (!items || this.turn > .92) return;
+    /** Draws the road piece by piece. Each corner turns everything behind it by a quarter. */
+    course(world) {
+      const r = world.runner, now = world.distance, bend = this.bend;
+      const corners = this.turn > .92 ? [] : world.items.filter(i => i.kind === "turn" && !i.passed && i.z < now + 62);
+      const passed = bend && now - bend.at < 24 && this.turn <= .92;
       this.gold.clear();
+      this.level = 0;
+      if (passed) {
+        // Seen from the runner the world swings round, and the old road ends up at the side.
+        const swing = PI / 2 * (1 - smooth(clamp(bend.age / .42)));
+        this.push(r.x * (1 - cos(swing)), 0, bend.side * sin(swing) * r.x, 0, bend.side * swing);
+        this.push(0, 0, bend.at - now - INNER, 0, -bend.side * PI / 2);
+        this.junction(bend.side);
+        this.surface(-40, -EDGE);
+        this.pop();
+      }
+      let from = passed ? bend.at - now - INNER + EDGE : this.turn > .92 ? -62 : -20, low = passed ? bend.at : -Infinity;
+      for (const corner of corners) {
+        const z = corner.z - now, side = corner.lane;
+        this.piece(world, from, z + INNER - EDGE, low, corner.z);
+        this.push(0, 0, z + INNER);
+        this.junction(side);
+        this.pop();
+        this.push(side * (INNER - z), 0, z + INNER, 0, side * PI / 2);
+        from = z - INNER + EDGE; low = corner.z;
+      }
+      this.piece(world, from, 64, low, Infinity);
+      this.level = 0;
+    }
+
+    piece(world, from, to, low, high) {
+      if (to > from) this.surface(from, to);
+      this.verges(world.distance, from, to);
+      if (this.turn > .92) return;
+      this.items(world, low, high);
+      this.trailItems(world, low, high);
+    }
+
+    /** The place where two roads meet, seen on the way in, with a sign at its end. */
+    junction(side) {
+      const m = this.m;
+      this.part(m.road, this.palette.road, 0, 0, 0, 2 * EDGE, 1, 2 * EDGE / 128, 0, 0, 0, 0, 2);
+      const kerb = 2 * EDGE / 128;
+      this.part(m.strip, this.palette.seam, -side * 3.612, .004, 0, .143, 1, kerb, 0, 0, 0, 0, 2);
+      this.push(0, 0, 3.612, 0, PI / 2);
+      this.part(m.strip, this.palette.seam, 0, .004, 0, .143, 1, kerb, 0, 0, 0, 0, 2);
+      this.pop();
+      this.push(0, 0, EDGE + 1.1);
+      this.shadow(0, 0, 7.4, 1.1);
+      for (let i = -1; i <= 1; i += 2) this.part(m.tube, C.ink, 2.6 * i, .5, .1, .24, 1, .24);
+      this.part(m.panel, C.red, 0, 1.6, 0, 7.4, 1.75, .2, 4);
+      // Chevrons: two bars each. They light up one after the other towards the side to look to.
+      const beat = this.reduced ? -1 : Math.floor(this.motion * 5) % 4;
+      for (let i = -1; i <= 1; i++) {
+        const color = i * side + 1 === beat ? C.gold : C.paper;
+        for (let half = -1; half <= 1; half += 2) {
+          this.part(m.box, color, 2.2 * i, 1.6 + half * .25, -.12, .82, .3, .04, 0, -side * half * PI / 4);
+        }
+      }
+      this.pop();
+    }
+
+    items(world, low, high) {
+      const items = world.items;
       for (let i = 0; i < items.length; i++) {
         const item = items[i], z = item.z - world.distance;
-        if (z > 62) break;
-        if (item.taken || z + item.length < -4) continue;
+        if (z > 62 || item.z >= high) break;
+        if (item.taken || z + item.length < -4 || item.z < low) continue;
         const x = item.x, y = item.y, v = item.variant;
         const t = this.motion * 3.4 + item.z * .413;
         switch (item.kind) {
@@ -918,7 +987,6 @@ void main() {
             break;
         }
       }
-      this.trailItems(world);
     }
 
     flower(x, z, scale, lean) {
@@ -934,7 +1002,7 @@ void main() {
       this.pop();
     }
 
-    verge(side, index, z) {
+    verge(side, index, z, hills) {
       const m = this.m, seed = index * 13 + side;
       const r = hash(seed), x = side * (4.31 + .91 * r);
       const p = this.camera, ahead = z * p.right + (x - p.x) * p.side;
@@ -951,7 +1019,7 @@ void main() {
         this.part(m.mound, this.palette.bush, x + side * .61, .18, z, 1.96, 1.75, 1.55, 3.7);
         this.part(m.mound, this.palette.bush, x - side * .13, .135, z - .33, 1.13, .934, .96, 3.4);
       }
-      if (index % 3 === 0) {
+      if (hills && index % 3 === 0) {
         const hill = hash(seed + 4);
         this.part(m.mound, this.palette.hill, side * (8.6 + hill * 3), -.46, z, 6 + hill * 3, (4 + r * 4) * (1 - .47 * this.sit), 6.1, 4.2);
       }
@@ -973,21 +1041,25 @@ void main() {
       }
     }
 
-    road(distance) {
-      const m = this.m;
-      this.part(m.road, this.palette.road, 0, 0, 0, 7.44, 1, 1, 0, 0, 0, 0, 2);
-      this.part(m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
+    surface(from, to) {
+      const m = this.m, z = (from + to) / 2, d = (to - from) / 128;
+      this.part(m.road, this.palette.road, 0, 0, z, 7.44, 1, d, 0, 0, 0, 0, 2);
       for (let side = -1; side <= 1; side += 2) {
-        this.part(m.strip, this.palette.seam, side * 1.2, .004, 0, .062, 1, 1, 0, 0, 0, 0, 2);
-        this.part(m.strip, this.palette.seam, side * 3.612, .004, 0, .143, 1, 1, 0, 0, 0, 0, 2);
-        this.part(m.strip, this.palette.bush, side * 3.706, .005, 0, .054, 1, 1, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.seam, side * 1.2, .004, z, .062, 1, d, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.seam, side * 3.612, .004, z, .143, 1, d, 0, 0, 0, 0, 2);
+        this.part(m.strip, this.palette.bush, side * 3.706, .005, z, .054, 1, d, 0, 0, 0, 0, 2);
       }
+    }
+
+    verges(distance, from, to) {
       const start = Math.floor(distance / 4.6), sign = this.camera.right < 0 ? -1 : 1;
       if (abs(this.camera.right) < .64) return;
       for (let i = -2; i <= 17; i++) {
         const index = start + i * sign, z = index * 4.6 - distance;
-        this.verge(-1, index, z + 1.24 * hash(index));
-        this.verge(1, index, z + 2.34 + hash(index + 6));
+        for (let side = -1; side <= 1; side += 2) {
+          const at = z + (side < 0 ? 1.24 * hash(index) : 2.34 + hash(index + 6));
+          if (at > from + 1 && at < to - 1) this.verge(side, index, at, at > from + 5 && at < to - 5);
+        }
       }
     }
 
@@ -1098,7 +1170,9 @@ void main() {
     frame(world, scene, dt) {
       const r = world.runner;
       this.colors(world, dt);
+      if (this.bend) this.bend.age += dt;
       if (this.previous !== world) {
+        this.bend = null;
         this.nextPeek = 9;
         this.peek = -1;
         this.shoulder = 1;
@@ -1157,8 +1231,8 @@ void main() {
       const r = world.runner, p = this.camera;
       for (let i = 0; i < this.batches.length; i++) this.batches[i].clear();
       this.backdrop(world.speed);
-      this.road(world.distance);
-      this.items(world);
+      this.part(this.m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
+      this.course(world);
       const yaw = this.look(world, max(-1, min(1, gaze)), dt);
       this.runner(r, phase);
       this.effects(world, dt);

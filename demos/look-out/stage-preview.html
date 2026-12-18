@@ -51,6 +51,14 @@ if (stare) {
   }
   layout.push(["gate", 0, (offset + 3.2) * world.speed, 0, 0, 1]);
 }
+// ?corner=-1&at=8 shows a corner 8 m ahead, ?corner=1&swing=.2 one 0.2 s after the turn.
+const corner = read("corner");
+if (corner) {
+  layout.length = 0;
+  for (let i = -1; i <= 3; i++) layout.push(["carrot", corner, read("at", 8) + i * 1.6, .82]);
+  for (let i = 0; i <= 4; i++) layout.push(["carrot", 0, read("at", 8) + 14 + i * 1.6, .82]);
+  layout.push(["turn", corner, read("at", 8)], ["chart", -1, read("at", 8) + 34, 0, 1.2], ["chart", 1, read("at", 8) + 34, 0, 1.2], ["chart", -corner, -7, 0, 1.2]);
+}
 layout.sort((a, b) => a[2] - b[2]);
 const period = Math.max(65, world.speed * 6);
 for (let repeat = 0; repeat < 2; repeat++) {
@@ -100,6 +108,11 @@ draw(0);
 if (stare === "broken" || stare === "held") {
   stage.event({ type: "stare", state: stare });
   for (const item of world.items) if (item.kind === "gold") item.kind = "carrot";
+}
+if (query.has("swing")) {
+  for (const item of world.items) if (item.kind === "turn" && item.z - world.distance < 5) item.passed = true;
+  stage.event({ type: "turn", lane: corner });
+  draw(read("swing"));
 }
 if (event) {
   if (event === "stage") world.stage = read("to", world.stage + 1);

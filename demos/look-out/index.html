@@ -42,6 +42,8 @@
   #hud .row { width: fit-content; gap: 7px; margin: 9px auto 0; padding: 5px 14px 5px 8px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 20px; font-weight: 800; line-height: 1.2; }
   #lives { display: flex; gap: 4px; margin-right: 8px; } #lives svg { width: 25px; height: 25px; fill: none; stroke: var(--paper); stroke-width: .6; stroke-linecap: round; overflow: visible; }
   #hud .carrot { width: 20px; height: 24px; }
+  /* Enough carrots mend an eye. */
+  #meter { width: 92px; height: 13px; padding: 3px; border-radius: 99px; background: #453a66; } #meter i { display: block; height: 100%; min-width: 7px; width: calc(100% * var(--full, 0)); border-radius: 99px; background: var(--carrot); transition: width .12s; }
   #say { position: absolute; left: 50%; top: 19vh; translate: -50% 0; width: min(560px, 90vw); text-align: center; font-size: clamp(34px, 5vw, 62px); line-height: 1.04; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; pointer-events: none; }
   #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
   #say.gone { opacity: 0; transition: opacity .35s; }
@@ -57,7 +59,7 @@
   <canvas id="stage" aria-hidden="true"></canvas>
   <svg id="optician" aria-hidden="true"></svg>
   <div id="hud"><div id="metres" class="letters" role="img"></div>
-    <div class="row"><span id="lives" role="img"></span><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="carrots" class="num" role="img">0</span></div></div>
+    <div class="row"><span id="lives" role="img"></span><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="meter" role="img"><i></i></span></div></div>
   <div id="say" class="gone" aria-live="polite"></div>
   <div id="timer" aria-hidden="true"><i></i></div>
   <div id="chart">
@@ -152,7 +154,7 @@ function begin(lessons) {
   drawHud();
 }
 
-const NAMES = { chart: ["an eye chart", "Eye charts"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"] };
+const NAMES = { chart: ["an eye chart", "Eye charts"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"], wall: ["a corner", "Corners"] };
 function keepBest() {
   const metres = Math.floor(world.distance), record = metres > best;
   if (record) localStorage.setItem("look-out-best", best = metres);
@@ -175,6 +177,8 @@ function tell(e) {
   if (e.type === "crash" && item) crashes[item.kind] = (crashes[item.kind] || 0) + 1;
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
+  if (e.type === "heal") say(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
+  if (e.type === "pick" && e.kind === "drops") say("Carrot magnet!", 1);
   if (e.type === "saved" && mode === "run") say("Phew!", .7);
   if (e.type === "stage" && mode === "run" && e.n > 1) say("Faster!", .8);
   if (e.type === "over") finish();
@@ -189,7 +193,8 @@ function drawHud() {
     lives.setAttribute("aria-label", `${world.lives} of 3 lives`);
     lives.innerHTML = [0, 1, 2].map(i => i < world.lives ? LIFE.open : LIFE.shut).join("");
   }
-  if ($("carrots").textContent !== String(world.carrots)) { $("carrots").textContent = world.carrots; $("carrots").setAttribute("aria-label", `${world.carrots} carrots`); }
+  const meter = $("meter"), label = `${world.meter} of ${world.full} carrots for the next eye`;
+  if (meter.dataset.text !== label) { meter.dataset.text = label; meter.setAttribute("aria-label", label); meter.firstElementChild.style.setProperty("--full", world.meter / world.full); }
 }
 
 function act(e) {
