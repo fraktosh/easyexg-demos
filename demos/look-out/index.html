@@ -181,6 +181,7 @@ function tell(e) {
   if (e.type === "crash" && item) { const n = (crashes[item.kind] || 0) + 1; delete crashes[item.kind]; crashes = { [item.kind]: n, ...crashes }; }  // the last one first
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
+  if (e.type === "turn" && e.bonus) cheer(`Sharp turn! ${e.bonus} carrots`, .9);
   if (e.type === "heal") cheer(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
   if (e.type === "pick" && e.kind === "drops") cheer("Carrot magnet!", 1);
   if (e.type === "saved" && mode === "run") cheer("Phew!", .7);

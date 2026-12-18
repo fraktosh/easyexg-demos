@@ -1143,7 +1143,7 @@ void main() {
       this.chaser = mix(this.chaser, r.x, 1 - Math.exp(-dt * 5));
       if (scene === "over" && this.sit > .9) {
         // Tap, tap on the head. Beside the text there is room for it only on a wide screen.
-        if (this.width / this.height < 1.6) return;
+        if (this.width / this.height < 1.7) return;
         const tap = still ? 0 : abs(sin(this.clock * 2.6)), come = still ? 1 : smooth(clamp((this.crash - 1.6) / .5));
         if (!come) return;
         this.push(r.x, 1.8 + .3 * tap + 4 * (1 - come), 0, 0, this.turn + PI);
