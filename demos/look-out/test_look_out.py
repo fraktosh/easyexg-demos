@@ -175,7 +175,8 @@ def test_nothing_overflows(play, width, height):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
     tag = page.locator("#tag").bounding_box()
     assert tag["y"] + tag["height"] < page.locator("main").bounding_box()["height"]
-    page.evaluate("""() => { begin(false); world.distance = 2468; drawHud(); }""")
-    lives, score, meter = (page.locator(f"#hud > :nth-child({i})").bounding_box() for i in (1, 2, 3))
-    assert 0 <= lives["x"] and lives["x"] + lives["width"] < score["x"]
-    assert score["x"] + score["width"] < meter["x"] and meter["x"] + meter["width"] <= width
+    # In one go, because the next frame writes the real score again.
+    lives, score, meter = page.evaluate("""() => { begin(false); world.distance = 2468; drawHud();
+      return [...document.getElementById("hud").children].map(node => { const { left, right } = node.getBoundingClientRect(); return [left, right]; }); }""")
+    assert 0 <= lives[0] and lives[1] < score[0] and score[1] < meter[0] and meter[1] <= width
+    assert score[1] - score[0] > 120  # four digits

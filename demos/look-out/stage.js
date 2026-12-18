@@ -204,7 +204,8 @@ void main() {
   rgb = mix(rgb, sky, fog);
   rgb = mix(rgb, cyan, effect.x);
   rgb *= 1. - mix(effect.y, effect.z, surface.x);
-  result = vec4(rgb, 1.);
+  // The last bit of the way in lets the clouds shine through.
+  result = vec4(rgb, min(1., (1. - fog) * 5.));
 }`;
 
   const skyVertex = `#version 300 es
@@ -1415,6 +1416,7 @@ void main() {
 
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(u.handle);
       gl.uniform4f(u.lens, 2 * p.fx, 2 * p.fy, 2 * p.dx, 1 - 2 * p.base);
       gl.uniform4f(u.view, p.c, p.s, p.stretch, p.bend);
@@ -1431,6 +1433,7 @@ void main() {
         gl.uniform1i(u.hull, pass);
         for (let i = 0; i < this.batches.length; i++) this.batches[i].render(gl, pass);
       }
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       if (this.lines.used) {
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
