@@ -49,11 +49,11 @@ SCENES = {
     "easyexg-bridge": dict(sim=None, warm=7, seconds=23, gif=(1, 7), steps=[
         (2, event("blink", amplitude=260)), (4, event("look_left", amplitude=250, hold=1)), (7, event("blink", amplitude=230)),
         (7.5, event("blink", amplitude=230)), (10, event("look_right", amplitude=250, hold=1)), (13.5, event("blink", amplitude=260)),
-        (16, event("pop", amplitude=900)), (20, event("blink", amplitude=260))]),
+        (16, event("pop", amplitude=16000)), (20, event("blink", amplitude=260))]),
     "staring-contest": dict(sim=["eog", "--players", "2"], warm=2, seconds=27, gif=(7, 7.5), steps=[
         (1, click("#go")), (6.5, event("look_left", player=0, hold=0.6)), (8, event("look_right", player=1, hold=0.6)),
         (10.5, event("blink", player=1)), (14.5, click("#go")), (23.5, event("blink", player=0))]),
-    "poker-face": dict(sim=["ecg", "--players", "4"], warm=14, seconds=25, gif=(4, 7.5), steps=[
+    "poker-face": dict(sim=["ecg", "--players", "4"], warm=14, seconds=25, gif=(16.5, 7.5), steps=[
         (3, event("startle", player=2, bpm=38)), (14.5, event("startle", player=0, bpm=34))],
         before=[event("set_hr", player=p, bpm=b) for p, b in enumerate((66, 78, 71, 84))]),
     "fear-meter": dict(sim=["ecg"], query={"preview": 1}, warm=14, seconds=26, gif=(13, 7.5), steps=[
@@ -63,7 +63,7 @@ SCENES = {
         (11.2, event("blink")), (12.4, event("look_right", hold=0.5)), (16.5, event("look_left", hold=0.5)), (19.5, event("look_left", hold=0.5))]),
     "blink-shutter": dict(sim=["eog"], warm=2.5, seconds=21, gif=(1.5, 7), steps=[
         (2, double_blink), (9, event("blink", amplitude=220)), (12, double_blink)]),
-    "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(5, 6), steps=[
+    "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(6, 7), steps=[
         (4, event("startle", bpm=42)), (17, event("set_hr", bpm=55))]),
     "desk-tension-nudge": dict(sim=["emg"], query={"seconds": 60, "speed": 12}, warm=4, seconds=23, gif=(5.5, 8), steps=[
         (2, event("clench", force=30, duration=1.5)), (6, event("clench", force=35, duration=9.5)), (19, event("clench", force=30, duration=1))]),
@@ -114,17 +114,18 @@ def webcam(folder: Path) -> Path:
     """A drawn person for Chrome's fake webcam: 4 seconds, in a loop."""
     svg = """<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 720' width='1280' height='720'>
       <rect width='1280' height='720' fill='#8fb9b3'/><rect x='90' y='70' width='250' height='330' fill='#f3e7cf'/><circle cx='215' cy='210' r='62' fill='#d9703f'/>
-      <path d='M1010 720V520q60-120 120 0v200Z' fill='#4b6b4a'/><path d='M1030 520q-70-150 10-210 20 120 40 200 10-170 90-210 20 130-50 220Z' fill='#5f8a5b'/>
-      <g transform='translate(0 {y}) rotate({r} 640 700)'><path d='M380 760q10-210 170-236h180q160 26 170 236Z' fill='#b8452f'/><path d='M585 440h110v100q-55 50-110 0Z' fill='#c98a63'/>
-      <ellipse cx='640' cy='330' rx='128' ry='152' fill='#dca27a'/><path d='M500 330q-20-210 140-210t140 210q-20-100-90-120-110 40-150 10-30 40-40 110Z' fill='#3a2a22'/>
-      <g fill='#2a1d17'><circle cx='592' cy='330' r='13'/><circle cx='688' cy='330' r='13'/></g><path d='M582 396q58 {m} 116 0' fill='none' stroke='#7c2f22' stroke-width='9' stroke-linecap='round'/>
-      <path d='M566 296q26-16 50 0M664 296q26-16 50 0' fill='none' stroke='#3a2a22' stroke-width='8' stroke-linecap='round'/></g></svg>"""
+      <path d='M1010 720V520q60-120 120 0v200Z' fill='#4b6b4a'/><path d='M1030 520q-70-150 10-210 20 120 40 200 10-170 90-210 20 130-50 220Z' fill='#5f8a5b'/><g id='person'></g></svg>"""
     with harness.chrome() as browser:
         page = browser.new_page(viewport=SIZE)
-        page.set_content("<body style='margin:0'></body>")
+        page.set_content(f"<body style='margin:0'>{svg}</body>")
+        page.add_script_tag(path=ROOT / "demos/shared/peeps.js")
+        page.evaluate("""() => { window.person = Peeps.make({ body: 'Hoodie', hair: 'Pomp', skin: '#b97a56', shirt: '#c8461b', ink: '#26221c' });
+            document.getElementById('person').append(person.node); }""")
         for i in range(60):
             a = 2 * math.pi * i / 60
-            page.evaluate("svg => document.body.innerHTML = svg", svg.format(y=round(7 * math.sin(2 * a), 1), r=round(2 * math.sin(a), 2), m=round(52 + 14 * math.sin(a))))
+            page.evaluate("""([x, y, turn, smile]) => { document.getElementById('person').setAttribute('transform', `translate(${x} ${y}) scale(.72)`);
+                person.part('head').setAttribute('transform', `rotate(${turn} 430 520)`); person.face(smile ? 'SmileTeeth' : 'Smile'); }""",
+                          [330, 30 + 5 * math.sin(2 * a), 3 * math.sin(a), 20 <= i < 50])
             page.screenshot(path=folder / f"cam{i:03d}.png")
     out = folder / "webcam.mjpeg"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "15", "-i", folder / "cam%03d.png", "-q:v", "3", "-pix_fmt", "yuvj420p", out], check=True)

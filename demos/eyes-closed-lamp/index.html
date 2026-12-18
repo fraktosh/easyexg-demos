@@ -19,23 +19,23 @@
   #meter { margin-top: 24px; } #scale { position: relative; height: 16px; border-radius: 8px; background: color-mix(in srgb, currentColor 22%, transparent); }
   #now { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 8px; background: currentColor; } .mark { position: absolute; top: -5px; bottom: -5px; width: 3px; background: currentColor; }
   #meter p { font-size: 15px; margin-top: 8px; display: flex; justify-content: space-between; }
-  @media (max-width: 760px) { #room { width: calc(100% + 60px); } .text { align-self: start; margin: 5vh 7vw 0; max-width: none; } }
+  @media (max-width: 760px) { main { background: color-mix(in srgb, #efb368 calc(var(--light) * 100%), #171f3a); } #room { top: auto; bottom: 0; height: 62%; -webkit-mask-image: linear-gradient(transparent, #000 20%); mask-image: linear-gradient(transparent, #000 20%); } .text { align-self: start; margin: 5vh 7vw 0; max-width: none; } }
 </style>
 </head>
 <body>
 <main>
   <svg id="room" viewBox="0 0 1280 680" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
     <defs>
-      <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="950" cy="265" r="620"><stop offset="0" stop-color="#ffe9b0"/><stop offset=".35" stop-color="#fbd48a"/><stop offset="1" stop-color="#efb368"/></radialGradient>
+      <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="835" cy="255" r="640"><stop offset="0" stop-color="#ffe9b0"/><stop offset=".35" stop-color="#fbd48a"/><stop offset="1" stop-color="#efb368"/></radialGradient>
     </defs>
     <g><rect width="1280" height="680" fill="#171f3a"/><rect y="560" width="1280" height="120" fill="#10162a"/>
-      <g><rect x="690" y="70" width="130" height="170" fill="#26345f"/><circle cx="782" cy="112" r="17" fill="#e9e6f4"/><path d="M755 70v170M690 155h130" stroke="#10162a" stroke-width="7"/></g>
-      <path d="M1010 560V410q0-38 40-38h120q40 0 40 38v150Z" fill="#232d52"/><path d="M985 470q0-26 26-26t26 26v45h146v-45q0-26 26-26t26 26v112H985Z" fill="#2a3560"/>
-      <path d="M946 300h8v262h-8zM905 562h90v10h-90z" fill="#3a4470"/><path d="M905 170h90l45 130H860Z" fill="#33406e"/></g>
+      <g transform="translate(-70 -18)"><rect x="690" y="70" width="130" height="170" fill="#26345f"/><circle cx="782" cy="112" r="17" fill="#e9e6f4"/><path d="M755 70v170M690 155h130" stroke="#10162a" stroke-width="7"/></g>
+      <path d="M925 560V296q0-46 48-46h188q48 0 48 46v264Z" fill="#232d52"/><path d="M888 424q0-31 31-31t31 31v8h234v-8q0-31 31-31t31 31v160H888Z" fill="#2a3560"/>
+      <path d="M831 292h8v270h-8zM790 562h90v10h-90z" fill="#3a4470"/><path d="M790 162h90l45 130H745Z" fill="#33406e"/><g class="sitter" transform="translate(950 110) scale(.205)"></g></g>
     <g id="lit"><rect width="1280" height="680" fill="url(#glow)"/><rect y="560" width="1280" height="120" fill="#b9733d"/>
-      <g><rect x="690" y="70" width="130" height="170" fill="#59658f"/><circle cx="782" cy="112" r="17" fill="#f4ecd8"/><path d="M755 70v170M690 155h130" stroke="#fff4d8" stroke-width="7"/></g>
-      <path d="M1010 560V410q0-38 40-38h120q40 0 40 38v150Z" fill="#a8432f"/><path d="M985 470q0-26 26-26t26 26v45h146v-45q0-26 26-26t26 26v112H985Z" fill="#bf5138"/>
-      <path d="M946 300h8v262h-8zM905 562h90v10h-90z" fill="#5c3a1f"/><path d="M905 170h90l45 130H860Z" fill="#fffbe8"/></g>
+      <g transform="translate(-70 -18)"><rect x="690" y="70" width="130" height="170" fill="#59658f"/><circle cx="782" cy="112" r="17" fill="#f4ecd8"/><path d="M755 70v170M690 155h130" stroke="#fff4d8" stroke-width="7"/></g>
+      <path d="M925 560V296q0-46 48-46h188q48 0 48 46v264Z" fill="#a8432f"/><path d="M888 424q0-31 31-31t31 31v8h234v-8q0-31 31-31t31 31v160H888Z" fill="#bf5138"/>
+      <path d="M831 292h8v270h-8zM790 562h90v10h-90z" fill="#5c3a1f"/><path d="M790 162h90l45 130H745Z" fill="#fffbe8"/><g class="sitter" transform="translate(950 110) scale(.205)"></g></g>
   </svg>
   <section class="text">
     <h1 role="status">Waiting for a signal</h1>
@@ -45,10 +45,14 @@
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), h1 = document.querySelector("h1");
 const DIM = Exg.option("dim", 5, 0, 100) / 100, FADE = Exg.option("fade", 2, 0.1, 30), FULL = 4; // FULL = end of the meter
+const SITTER = { body: "CrossedLegs", hair: "Medium", electrodes: [["head", 500, 205]] };
+const sitters = [{ skin: "#5a6396", shirt: "#3d4a7d", white: "#7c86b8", ink: "#0b1022" }, { skin: "#f0c39c", shirt: "#fff4d8", ink: "#2c1a0e" }].map(colours => Peeps.make({ ...SITTER, ...colours })); // night, day
+document.querySelectorAll(".sitter").forEach((place, i) => place.append(sitters[i].node));
 let brain = null, light = 1, last = performance.now();
 
 function say(title, detail) {
@@ -62,6 +66,7 @@ function draw(now) {
   last = now;
   light += Math.sign(target - light) * Math.min(Math.abs(target - light), dt / FADE);
   document.documentElement.style.setProperty("--light", light.toFixed(3));
+  for (const sitter of sitters) sitter.face(!brain ? "Blank" : brain.closed ? "Calm" : "Smile");
   $("meter").hidden = !brain?.calibrated;
   if (!brain) say("Waiting for a signal", "");
   else if (!brain.calibrated) say("Keep your eyes open", `Learning your normal alpha level: ${Math.ceil((brain.ready - brain.n) / brain.fs)} s`);

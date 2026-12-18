@@ -11,7 +11,7 @@
   body { min-height: 100vh; min-height: 100dvh; background: var(--wall); color: var(--ink); transition: background .6s; }
   body.nudge { --wall: #f6cfae; --line: #d8a37b; }
   main { display: grid; grid-template-columns: 1.1fr 1fr; align-items: end; gap: 4vw; padding: 0 6vw; max-width: 1500px; margin: 0 auto; width: 100%; }
-  #person { width: 100%; max-height: calc(100vh - 70px); display: block; } #shoulders { transition: transform .25s; }
+  #person { width: 100%; height: min(calc(100vh - 80px), 62vw); display: block; } .peep-body { transition: transform .25s; }
   .panel { align-self: center; padding: 4vh 0; max-width: 470px; }
   h1 { font-size: clamp(32px, 4vw, 58px); line-height: 1.06; letter-spacing: -.02em; min-height: 2.12em; display: flex; align-items: end; text-wrap: balance; }
   #time { font-size: clamp(19px, 1.8vw, 25px); margin: 22px 0 8px; }
@@ -20,19 +20,12 @@
   form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } input { font: inherit; width: 5.2em; padding: 7px 10px; border: 1.5px solid var(--ink-2); border-radius: 8px; background: #fff; color: var(--ink); }
   form button { border: 1.5px solid var(--ink); border-radius: 8px; padding: 7px 15px; background: transparent; color: var(--ink); font-weight: 600; } form button[aria-pressed=true] { background: var(--ink); color: #fff; }
   #fast { margin-top: 14px; color: var(--ink-2); }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; } #person { max-height: 38vh; order: 2; } .panel { padding: 3vh 0 0; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } #person { height: 42vh; order: 2; } .panel { padding: 3vh 0 0; } }
 </style>
 </head>
 <body>
 <main>
-  <svg id="person" viewBox="0 0 520 560" aria-hidden="true">
-    <path d="M222 170h76v110h-76z" fill="var(--skin)"/>
-    <g id="shoulders"><path d="M214 248C150 262 96 276 78 330L46 640h428L442 330c-18-54-72-68-136-82q-46 34-92 0Z" fill="var(--shirt)"/>
-      <path d="M130 372l-14 210M390 372l14 210" stroke="#1f2d26" stroke-opacity=".28" stroke-width="5" stroke-linecap="round"/>
-      <g id="glow" fill="var(--warm)" opacity="0"><ellipse cx="163" cy="284" rx="48" ry="19" transform="rotate(-17 163 284)"/><ellipse cx="357" cy="284" rx="48" ry="19" transform="rotate(17 357 284)"/></g>
-      <g fill="#fff" stroke="#1f2d26" stroke-width="3"><circle cx="338" cy="277" r="9"/><circle cx="368" cy="287" r="9"/></g></g>
-    <ellipse cx="260" cy="112" rx="72" ry="86" fill="var(--hair)"/><circle cx="260" cy="34" r="27" fill="var(--hair)"/>
-  </svg>
+  <svg id="person" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
   <section class="panel">
     <h1 role="status">Waiting for a signal</h1>
     <p id="time" class="num">Tense for 0 s</p>
@@ -45,10 +38,14 @@
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const SPEED = Exg.option("speed", 1, 0.1, 1000); // demo only: one tense second counts as SPEED seconds
+const peep = Peeps.into($("#person"), { body: "Shirt", hair: "Bun", face: "Blank", skin: "#b97a56", shirt: "#2f6d5c", ink: "#1f2d26", electrodes: [["body", 262, 574], ["body", 208, 612]] }, "0 -60 850 1010");
+peep.part("body").insertAdjacentHTML("beforeend", `<g id="glow" fill="#d9622b" opacity="0" clip-path="url(#${peep.part("body").querySelector("clipPath").id})"><ellipse cx="196" cy="624" rx="104" ry="36" transform="rotate(-36 196 624)"/><ellipse cx="668" cy="622" rx="84" ry="32" transform="rotate(42 668 622)"/></g>`);
+peep.part("body").append(...peep.part("body").querySelectorAll(".peep-electrode")); // above the glow
 let muscle = null, timer = null, nudges = 0, audio = null, lastDraw = 0, nudging = false;
 $("#seconds").value = Exg.option("seconds", 60, 1, 3600);
 $("#fast").hidden = SPEED === 1;
@@ -90,7 +87,9 @@ function draw() {
   $("#time").textContent = `Tense for ${Math.floor(timer.elapsed)} of ${timer.seconds} s`;
   $(".bar div").style.transform = `translateX(${100 * share - 100}%)`;
   $("#level").textContent = `${Math.round(muscle.envelope)} µV, at rest ${Math.round(muscle.rest)} µV`;
-  $("#shoulders").style.transform = `translateY(${-34 * Math.min(1, 1.6 * muscle.level)}px)`;
+  // Only the body moves up, so the shoulders come close to the ears.
+  peep.part("body").style.transform = `translateY(${-84 * Math.min(1, 1.6 * muscle.level)}px)`;
+  peep.face(nudging ? "Concerned" : !tense ? nudges ? "Smile" : "Calm" : share < 0.5 ? "Solemn" : "Angry");
   $("#glow").setAttribute("opacity", tense ? 0.35 + 0.5 * share : 0);
 }
 
@@ -98,7 +97,7 @@ Exg.start({
   mode: "emg",
   sim: [{ label: "Hold to tense", hold: [{ type: "clench_start", force: 35 }, { type: "clench_stop" }] }, { label: "Tense for 8 s", event: { type: "clench", force: 35, duration: 8 } }],
   onReady([p]) { muscle = new ExgDetect.MuscleDetector(p.fs, { mains: p.mains }); newTimer(); },
-  onLost() { muscle = null; document.body.className = ""; $("h1").textContent = "Waiting for a signal"; },
+  onLost() { muscle = null; peep.face("Blank"); document.body.className = ""; $("h1").textContent = "Waiting for a signal"; },
   onSample(i, uV, t) {
     if (i > 0 || !muscle) return;
     muscle.push(uV, t);

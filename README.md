@@ -12,7 +12,7 @@ biosignal board. Everything runs in simulation first, so you need no hardware to
 <tr>
 <td width="33%" valign="top"><a href="demos/staring-contest"><img src="media/staring-contest.gif" alt="Staring contest" width="100%"></a><br><b><a href="demos/staring-contest">Staring contest</a></b> (EOG)<br>Two players. The first blink loses. <a href="media/staring-contest.mp4">Video</a></td>
 <td width="33%" valign="top"><a href="demos/poker-face"><img src="media/poker-face.gif" alt="Poker face" width="100%"></a><br><b><a href="demos/poker-face">Poker face</a></b> (ECG)<br>Live heart rates of four card players, with a bluff alert. <a href="media/poker-face.mp4">Video</a></td>
-<td width="33%" valign="top"><a href="demos/fear-meter"><img src="media/fear-meter.gif" alt="Fear meter" width="100%"></a><br><b><a href="demos/fear-meter">Fear meter</a></b> (ECG)<br>Stream overlay for OBS. A ghost gets frightened with you. <a href="media/fear-meter.mp4">Video</a></td>
+<td width="33%" valign="top"><a href="demos/fear-meter"><img src="media/fear-meter.gif" alt="Fear meter" width="100%"></a><br><b><a href="demos/fear-meter">Fear meter</a></b> (ECG)<br>Stream overlay for OBS. A little character gets frightened with you. <a href="media/fear-meter.mp4">Video</a></td>
 </tr>
 <tr>
 <td width="33%" valign="top"><a href="demos/wink-clicker"><img src="media/wink-clicker.gif" alt="Wink clicker" width="100%"></a><br><b><a href="demos/wink-clicker">Wink clicker</a></b> (EOG)<br>Look right for the next slide, left to go back. <a href="media/wink-clicker.mp4">Video</a></td>
@@ -70,6 +70,7 @@ connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-play
 | [`src/exgsim`](src/exgsim) | Simulator for ECG, EMG, EOG and EEG, with ground truth and replay of real recordings |
 | [`src/exgdetect`](src/exgdetect) | Detectors: blinks, left/right looks, heartbeats, heart-rate spikes, clenches, tension, alpha waves |
 | [`demos/shared/exgdetect.js`](demos/shared/exgdetect.js) | The same detectors in JavaScript. A test compares both, event by event |
+| [`demos/shared/peeps.js`](demos/shared/peeps.js) | The people in the demos. Their faces change with the signal |
 | [`demos`](demos) | The ten demos, each with a README and tests. Plain HTML and JavaScript, no build step |
 | [`METRICS.md`](METRICS.md) | Precision, recall and latency, on simulated and on real public recordings |
 
@@ -199,3 +200,7 @@ The tests press no keys and make no sound. Parts that need a tool you do not hav
 ## License
 
 The code is under the [MIT license](LICENSE). The EasyEXG hardware design belongs to PiEEG and is under CC BY-NC 4.0.
+
+The people are from [Open Peeps](https://www.openpeeps.com) by Pablo Stanley, in the public domain (CC0). We took the
+drawings from [react-peeps](https://github.com/CeamKrier/react-peeps), which is under the
+[MIT license](demos/shared/peeps.LICENSE.txt).

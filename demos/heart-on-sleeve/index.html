@@ -9,22 +9,31 @@
 <style>
   body { min-height: 100vh; min-height: 100dvh; color: #eef0f7;
          background: #33456b repeating-linear-gradient(58deg, transparent 0 3px, rgb(255 255 255 / .05) 3px 4px, rgb(10 18 40 / .12) 4px 6px); }
-  main { display: grid; place-items: center; padding: 4vh 4vw; }
-  .patch { padding: clamp(12px, 2vw, 26px); border-radius: 22px; background: #1d2740; outline: 3px dashed #e8c27a; outline-offset: -11px; box-shadow: 0 10px 26px rgb(8 14 32 / .45); width: min(92vw, 148vh, 1250px); }
+  main { display: grid; grid-template-columns: minmax(0, 31vw) minmax(0, 1fr); gap: 2.5vw; align-items: center; padding: 0 4vw 0 2vw; min-height: 0; }
+  #peep { align-self: end; width: 100%; height: min(88vh, 46vw); display: block; }
+  .patch { padding: clamp(12px, 2vw, 26px); border-radius: 22px; background: #1d2740; outline: 3px dashed #e8c27a; outline-offset: -11px; box-shadow: 0 10px 26px rgb(8 14 32 / .45); width: 100%; }
   canvas { display: block; width: 100%; aspect-ratio: 2; background: #07080c; border-radius: 8px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; gap: 0; padding: 3vh 4vw 0; } #peep { order: 2; height: 46vh; } }
   .exg-foot { background: #1d2740; opacity: 1; }
 </style>
 </head>
 <body>
-<main><div class="patch"><canvas id="matrix" role="img" aria-label="Heart on a 64 by 32 LED matrix"></canvas></div></main>
+<main><svg id="peep" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg><div class="patch"><canvas id="matrix" role="img" aria-label="Heart on a 64 by 32 LED matrix"></canvas></div></main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
 const W = 64, H = 32, canvas = document.getElementById("matrix"), g = canvas.getContext("2d");
 // 3x5 digits, one octal digit per row, 4 = left column
 const DIGITS = ["75557", "26227", "71747", "71717", "55711", "74717", "74757", "71222", "75757", "75717"];
-let heart = null, beatAt = -Infinity, bpm = null;
+let heart = null, beatAt = -Infinity, bpm = null, inLove = 0;
+
+// The peep wears a small copy of the heart on the sleeve.
+const peep = Peeps.into(document.getElementById("peep"), { body: "Hoodie", hair: "BantuKnots", face: "Blank", skin: "#8f5838", shirt: "#e8c27a" }, "-10 -20 860 1130");
+peep.part("body").insertAdjacentHTML("beforeend", `<g transform="translate(118 905) rotate(-3)"><rect x="-76" y="-76" width="152" height="152" rx="24" fill="#1d2740" stroke="#14141c" stroke-width="12"/>
+  <path id="sleeve" d="M0 46C-58 8-54-40-24-42Q-6-42 0-22 6-42 24-42C54-40 58 8 0 46Z" fill="#ff3b52"/></g>`);
+const sleeve = document.getElementById("sleeve");
 
 /** 0 = small, 1 = fully expanded, s seconds after the beat arrived. Two thumps, like "lub-dub". */
 const pulse = s => s < 0 ? 0 : Math.exp(-s / 0.13) * Math.min(1, s / 0.03) + 0.45 * Math.exp(-Math.abs(s - 0.27) / 0.07);
@@ -52,6 +61,9 @@ function draw() {
   const ratio = devicePixelRatio || 1, width = Math.round(canvas.clientWidth * ratio);
   if (canvas.width !== width) { canvas.width = width; canvas.height = width / 2; }
   const cell = width / W, beat = heart ? pulse(performance.now() / 1000 - beatAt) : 0;
+  sleeve.setAttribute("transform", `scale(${(0.85 + 0.35 * beat).toFixed(3)})`);
+  sleeve.setAttribute("fill", heart ? "#ff3b52" : "#8a8f9c");
+  peep.face(!heart ? "Blank" : performance.now() < inLove ? "LoveGrin" : "Smile");
   g.fillStyle = "#07080c"; g.fillRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let [r, gr, b] = digitLit(x, y) ? [255, 190, 90] : led(x, y, beat);
@@ -71,7 +83,8 @@ Exg.start({
   onLost() { heart = null; bpm = null; },
   onSample(i, uV, t) {
     if (i > 0 || !heart) return;
-    for (const e of heart.push(uV, t)) if (e.type === "beat") {
+    for (const e of heart.push(uV, t)) if (e.type === "spike") inLove = performance.now() + 5000; // a racing heart
+    else {
       beatAt = performance.now() / 1000;
       if (e.hr !== null) { bpm = e.hr; canvas.setAttribute("aria-label", `Heart on an LED matrix, ${Math.round(bpm)} beats per minute`); }
     }

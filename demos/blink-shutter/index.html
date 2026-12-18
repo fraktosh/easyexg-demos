@@ -17,13 +17,13 @@
   #message { position: relative; color: #fff; text-align: center; max-width: 30em; padding: 20px; } #message button { margin-top: 14px; border: 0; border-radius: 99px; padding: 10px 22px; background: #fff; color: var(--ink); font-weight: 650; }
   .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .65)); }
   .bar p { font-size: clamp(17px, 1.7vw, 23px); font-weight: 650; }
-  #lids { display: flex; gap: 10px; } #lids i { width: 46px; height: 24px; border-radius: 50%; border: 3px solid #fff; transition: background .25s; } #lids i.on { background: #fff; transition: none; }
+  #lids { display: flex; gap: 10px; } #lids svg { width: 68px; height: 68px; border-radius: 50%; background: var(--body); border: 3px solid #fff; }
   #shoot { border: 5px solid #fff; background: var(--accent); width: 58px; height: 58px; border-radius: 50%; flex: none; } #shoot:disabled { opacity: .4; cursor: default; } #shoot:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   #prints { overflow: auto; display: flex; flex-direction: column; gap: 20px; align-items: center; padding: 8px 10px 14px; }
-  #prints p { opacity: .8; text-align: center; text-wrap: balance; margin-top: 12vh; }
+  .empty { margin-top: auto; text-align: center; text-wrap: balance; } .empty svg { display: block; width: 100%; margin: 18px 0 -14px; }
   figure { margin: 0; background: #fff; padding: 10px 10px 8px; box-shadow: 0 6px 16px rgb(60 40 10 / .28); width: 210px; rotate: -2deg; animation: drop .5s ease-out; } figure:nth-child(even) { rotate: 1.6deg; } @keyframes drop { from { translate: -140px -30px; opacity: 0; } }
   figure img { width: 100%; display: block; } figcaption { display: flex; justify-content: space-between; font-size: 14px; padding-top: 7px; } figcaption a { color: var(--accent); font-weight: 600; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 190px; padding: 12px; gap: 12px; } #prints { flex-direction: row; } #prints p { margin: 0 auto; } figure { width: 180px; flex: none; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 190px; padding: 12px; gap: 12px; } #prints { flex-direction: row; } .empty { margin: 0 auto; } .empty svg { display: none; } figure { width: 180px; flex: none; } }
 </style>
 </head>
 <body>
@@ -33,15 +33,18 @@
     <div id="message"><p>Waiting for the camera</p></div>
     <div id="count" class="num" role="status"></div>
     <div id="flash"></div>
-    <div class="bar"><p id="hint">Blink twice, quickly</p><div id="lids" aria-hidden="true"><i></i><i></i></div><button id="shoot" type="button" aria-label="Take a photo" disabled></button></div>
+    <div class="bar"><p id="hint">Blink twice, quickly</p><div id="lids" aria-hidden="true"><svg></svg><svg></svg></div><button id="shoot" type="button" aria-label="Take a photo" disabled></button></div>
   </div>
-  <aside id="prints" aria-label="Photos"><p>Your photos appear here. They stay on this computer.</p></aside>
+  <aside id="prints" aria-label="Photos"><div class="empty"><p>Your photos appear here. They stay on this computer.</p><svg aria-hidden="true"></svg></div></aside>
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
+<script src="../shared/peeps.js"></script>
 <script>
 "use strict";
-const $ = s => document.querySelector(s), video = $("video"), lids = [...document.querySelectorAll("#lids i")];
+const $ = s => document.querySelector(s), video = $("video"), PEEP = { hair: "Pomp", skin: "#b97a56", ink: "#26221c" };
+const lids = [...document.querySelectorAll("#lids svg")].map(svg => Peeps.into(svg, PEEP, "195 45 480 480"));
+Peeps.into($(".empty svg"), { ...PEEP, body: "Paper" }, "0 0 850 1060");
 const SECONDS = Exg.option("countdown", 3, 1, 10); // at least 1, so that the eyes are open again
 const pause = s => new Promise(r => setTimeout(r, s * 1000));
 let eyes = null, pair = null, busy = false, photos = 0, dark;
@@ -71,19 +74,20 @@ async function shoot() {
   $("#flash").classList.remove("on"); void $("#flash").offsetWidth; $("#flash").classList.add("on");
   const url = URL.createObjectURL(await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92)));
   photos++;
-  $("#prints p")?.remove();
+  $("#prints .empty")?.remove();
   $("#prints").prepend(Exg.el("figure", {}, Exg.el("img", { src: url, alt: `Photo ${photos}` }),
     Exg.el("figcaption", {}, Exg.el("span", { textContent: `Photo ${photos}` }), Exg.el("a", { href: url, download: `blink-shutter-${photos}.jpg`, textContent: "Save" }))));
   $("#hint").textContent = "Blink twice, quickly";
   await pause(1);
   busy = false;
+  showBlinks(0);
 }
 
-/** The two small eyes show the first and the second blink. */
+/** The two small peeps show the first and the second blink. */
 function showBlinks(count) {
-  lids.forEach((lid, i) => lid.classList.toggle("on", i < count));
+  lids.forEach((lid, i) => lid.face(i < count ? "EyesClosed" : "Smile"));
   clearTimeout(dark);
-  dark = setTimeout(() => lids.forEach(lid => lid.classList.remove("on")), 700);
+  dark = setTimeout(() => lids.forEach(lid => lid.face(busy ? "SmileTeeth" : "Smile")), 700);
 }
 
 $("#shoot").onclick = shoot;
