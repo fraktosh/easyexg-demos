@@ -71,7 +71,7 @@ def learned(page):
 
 
 # sim: exgsim options. warm: seconds before the recording starts. steps: (second, action).
-# gif: (start, length) of the part for the README.
+# gif: (start, length) of the part for the README. crf: higher = smaller file, for pictures that never stand still.
 SCENES = {
     "easyexg-bridge": dict(sim=None, warm=7, seconds=23, gif=(1, 7), steps=[
         (2, event("blink", amplitude=260)), (4, event("look_left", amplitude=250, hold=1)), (7, event("blink", amplitude=230)),
@@ -89,7 +89,7 @@ SCENES = {
         (2, event("look_right", hold=0.5)), (5.2, event("look_right", hold=0.5)), (8.4, event("look_right", hold=0.5)),
         (11.2, event("blink")), (12.4, event("look_right", hold=0.5)), (16.5, event("look_left", hold=0.5)), (19.5, event("look_left", hold=0.5))]),
     # The simulated eyes play by themselves.
-    "look-out": dict(sim=["eog"], query={"auto": 1, "seed": 3}, page=learned, warm=.8, seconds=60, gif=(30, 8), steps=[]),
+    "look-out": dict(sim=["eog"], query={"auto": 1, "seed": 234}, page=learned, warm=.8, seconds=45, gif=(34, 9), crf=30, steps=[]),
     "blink-shutter": dict(sim=["eog"], warm=2.5, seconds=21, gif=(1.5, 7), steps=[
         (2, double_blink), (9, event("blink", amplitude=220)), (12, double_blink)]),
     "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(6, 7), steps=[
@@ -204,7 +204,7 @@ def record(name: str, scene: dict, folder: Path) -> None:
     lines.append(f"file '{frames[-1][1].name}'")
     (folder / "frames.txt").write_text("\n".join(lines))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", folder / "frames.txt", "-t", str(scene["seconds"]), "-vf",
-                    "fps=30,scale=1280:720", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-pix_fmt", "yuv420p", "-movflags",
+                    "fps=30,scale=1280:720", "-c:v", "libx264", "-preset", "slow", "-crf", str(scene.get("crf", 24)), "-pix_fmt", "yuv420p", "-movflags",
                     "+faststart", MEDIA / f"{name}.mp4"], check=True)
     print(f"{name}: {len(frames)} frames in {scene['seconds']} s")
 

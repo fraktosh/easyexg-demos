@@ -1367,7 +1367,7 @@ void main() {
       this.effects(world, dt);
 
       const gl = this.gl, u = this.solid, sky = this.background;
-      const tint = .228 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
+      const tint = .14 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
       const flash = r.safe > 0 && !this.sit && sin(31 * r.safe) > 0 ? .37 : 0;
       const skyColor = this.palette.sky, tintColor = C.drops;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
