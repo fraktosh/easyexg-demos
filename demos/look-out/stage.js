@@ -1138,22 +1138,22 @@ void main() {
     finger(world, scene, dt) {
       const r = world.runner, still = this.reduced, round = this.camera.round;
       const hunting = scene === "run" && world.phase !== "over" && !world.lesson;
-      const close = !hunting ? 0 : this.crash < 1.5 || world.time < 1.9 ? 1 : world.lives === 1 ? .93 : 0;
+      const close = !hunting ? 0 : r.hurt < 1.5 || world.time < 1.9 ? 1 : world.lives === 1 ? .93 : 0;
       this.chase = mix(this.chase, close, 1 - Math.exp(-dt * (close ? 7 : 2.6)));
       this.chaser = mix(this.chaser, r.x, 1 - Math.exp(-dt * 5));
-      if (this.sit > .9) {
+      if (scene === "over" && this.sit > .9) {
         // Tap, tap on the head. Beside the text there is room for it only on a wide screen.
         if (this.width / this.height < 1.6) return;
         const tap = still ? 0 : abs(sin(this.clock * 2.6)), come = still ? 1 : smooth(clamp((this.crash - 1.6) / .5));
         if (!come) return;
-        this.push(r.x, 1.62 + .34 * tap + 4 * (1 - come), 0, 0, this.turn + PI);
+        this.push(r.x, 1.8 + .3 * tap + 4 * (1 - come), 0, 0, this.turn + PI);
         this.push(0, 0, 0, .3 - .05 * tap, 0, PI / 2);
         this.hand();
         this.pop();
         this.pop();
       } else if (this.chase > .02) {
         const jab = still ? 0 : max(0, sin(this.clock * 7.5)) ** 3, sway = still ? 0 : .07 * sin(this.clock * 5);
-        const tip = mix(-6.5, -.98, this.chase) + .2 * jab;
+        const tip = mix(-6.5, -1.12, this.chase) + .2 * jab;
         this.shadow(this.chaser, tip - 1.5, .9, 3);
         this.push(this.chaser, .62 + .1 * jab, tip, 0, sway - .1 * (this.chaser - r.x), -.05, round, 1, 1);
         this.hand();
@@ -1165,16 +1165,20 @@ void main() {
     poke(x, z, v, speed) {
       const m = this.m, since = 1.4 - z / speed, down = this.reduced ? 1 : clamp(since / .2) ** 2;
       const bob = .22 * sin(this.motion * 5 + v) * (1 - down), lean = x < 0 || (!x && v % 2) ? -1 : 1;
-      const jolt = .16 * max(0, 1 - abs(since - .27) / .07);
-      this.shadow(x, z, 1.2 + .9 * down, .8 + .5 * down);
-      this.part(m.hoop, C.red, x, .03, z, 2, 2, 1.4, 2, 0, 0, PI / 2);
+      const jolt = this.reduced ? 0 : .16 * max(0, 1 - abs(since - .27) / .07);
       const lift = 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
-      this.push(x, mix(2.1 + bob, jolt, down) + lift, z, 0, PI);
+      this.shadow(x, z, 1.2 + .9 * down, .8 + .5 * down);
+      // A target shows from far which lane to leave.
+      for (let i = 0; i < 3; i++) {
+        const size = (2.1 - .68 * i) * (1 - min(1, lift));
+        this.part(m.blob, i % 2 ? C.paper : C.red, x, .016 + .007 * i, z, size, 1.25 * size, 1, 0, 0, 0, PI / 2, 2);
+      }
+      this.push(x, mix(1.35 + bob, jolt, down) + lift, z, 0, PI);
       this.push(0, 0, 0, .1 * lean, 0, PI / 2, 1.75, 1.75, 1.75);
       this.digit(10);
       this.pop();
       this.pop();
-      if (since > .18 && since < .55) {
+      if (!this.reduced && since > .18 && since < .55) {
         const t = (since - .18) / .37;
         for (let i = 0; i < 7; i++) {
           const a = i * TAU / 7, size = .42 * (1 - t);

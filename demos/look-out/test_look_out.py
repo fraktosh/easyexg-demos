@@ -131,13 +131,13 @@ def test_the_finger_follows_after_a_crash_and_on_the_last_life(play):
     page, source = play()
     run(page, source)
     page.wait_for_function("stage.chase > .9")  # it chases the runner into the game
-    page.evaluate("""() => { world.items = []; world.time = 5; world.lives = 2; stage.crash = 10; world.tick = () => {}; }""")
+    page.evaluate("""() => { world.items = []; world.time = 5; world.lives = 2; world.runner.hurt = 9; world.tick = () => {}; }""")
     page.wait_for_function("stage.chase < .05")
     page.evaluate("world.lives = 1")
     page.wait_for_function("stage.chase > .9")
     page.evaluate("world.lives = 2")  # a new eye
     page.wait_for_function("stage.chase < .05")
-    page.evaluate("stage.event({ type: 'crash' })")
+    page.evaluate("world.runner.hurt = 0")
     page.wait_for_function("stage.chase > .9")
 
 
@@ -167,7 +167,7 @@ def test_lost_signal(play):
     assert "No signal" in page.inner_text("#chart")
 
 
-@pytest.mark.parametrize("width,height", [(1280, 720), (390, 844), (844, 390)])
+@pytest.mark.parametrize("width,height", [(1280, 720), (390, 844), (360, 640), (844, 390)])
 def test_nothing_overflows(play, width, height):
     page, _ = play()
     page.set_viewport_size({"width": width, "height": height})

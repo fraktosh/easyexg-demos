@@ -37,7 +37,7 @@
   /* Everything worth reading is on the middle line, because a look to the side steers. */
   #hud { position: absolute; inset: 2.2vh 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(9px, 1.3vw, 18px); transition: opacity .3s; } body:not(.play) #hud { opacity: 0; }
   /* Stickers: a paper edge keeps the words readable in front of anything. */
-  #metres { --u: clamp(7px, min(1.5vh, 2vw), 11px); gap: calc(.9 * var(--u)); } #metres svg { overflow: visible; } #metres .edge { stroke: var(--paper); stroke-width: 2.1; stroke-linejoin: round; }
+  #metres { --u: clamp(6px, min(1.5vh, 1.7vw), 11px); gap: calc(.9 * var(--u)); } #metres svg { overflow: visible; } #metres .edge { stroke: var(--paper); stroke-width: 2.1; stroke-linejoin: round; }
   #say { paint-order: stroke; -webkit-text-stroke: 10px var(--paper); stroke-linejoin: round; }
   #hud .row { width: fit-content; height: 36px; gap: 7px; padding: 0 12px 0 9px; border-radius: 99px; background: var(--ink); }
   #lives { justify-self: end; } #hud #lives { gap: 4px; padding: 0 8px; } #lives svg { width: 25px; height: 25px; fill: none; stroke: var(--paper); stroke-width: .6; stroke-linecap: round; overflow: visible; }
@@ -229,7 +229,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000);
   last = now; since += dt;
-  if (!stage || !world) return;
+  if (!stage || !world || stage.lost) return;  // nobody can play without a picture
   if (mode === "run" || mode === "learn") world.tick(dt);
   if (mode === "start") { world.time += dt; world.distance += world.speed * dt; }  // the title only needs a moving road
   if (mode === "start" && !checked && eyes) checkLook();
