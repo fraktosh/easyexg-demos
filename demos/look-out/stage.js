@@ -516,6 +516,7 @@ void main() {
       this.whip = this.punch = this.wave = this.burst = this.broken = this.flight = 10;
       this.chase = this.chaser = 0;  // how close the finger is, and its place across the road
       this.signs = [];
+      this.meter = { x: .18, y: .05 };  // where the page shows the eaten carrots: from the middle and from the top, as a share of the picture
       this.bend = null;  // the last corner: its side, and where it was
       this.nudge = 0;
       this.best = 0;     // where the best run ended. The page sets it
@@ -1203,9 +1204,10 @@ void main() {
         const t = 1 - (this.crumbs[i] -= dt) / .42;
         if (t >= 1) continue;
         const z = mix(this.crumbs[i + 3] - world.distance, 0, t);
-        const u = mix(this.crumbs[i + 1], p.x, t) + .47 * sin(PI * t) * (x > 0 ? -1 : 1);
-        const rise = p.base - .105;
+        const rise = p.base - this.meter.y;
         const score = rise / (p.fy * p.c + rise * p.s / (D * p.stretch));
+        const goal = p.x + this.meter.x * (1 - score * p.s / (D * p.stretch)) / p.fx;
+        const u = mix(this.crumbs[i + 1], goal, t);
         const v = mix(this.crumbs[i + 2], score, 1 - (1 - t) ** 2);
         this.carrot(u, v, z, t * 5, .49 - .29 * t, this.crumbs[i + 4], true);
       }
@@ -1467,7 +1469,7 @@ void main() {
 
       const gl = this.gl, u = this.solid, sky = this.background;
       const tint = .14 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
-      const flash = r.safe > 0 && !this.sit && sin(31 * r.safe) > 0 ? .37 : 0;
+      const flash = r.safe <= 0 || this.sit ? 0 : this.reduced ? .2 : sin(31 * r.safe) > 0 ? .37 : 0;
       const skyColor = this.palette.sky, tintColor = C.drops;
       const red = mix(skyColor[0], tintColor[0], tint) * (1 - dim);
       const green = mix(skyColor[1], tintColor[1], tint) * (1 - dim);

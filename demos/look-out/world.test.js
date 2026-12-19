@@ -114,12 +114,12 @@ test("a perfect player reaches bed on five days for 200 seeds each", () => {
   }
 });
 
-test("progress measures metres, bed works in any lane and stops time and input", () => {
+test("progress is a third for each place, bed works in any lane and stops time and input", () => {
   for (const lane of [-1, 0, 1]) {
     const w = new World({ day: 3 });
     const bed = w._ahead.at(-1);
     until(w, () => w._road >= 89, true, 95);
-    assert.equal(w.progress, w.distance / bed.z);
+    assert.ok(Math.abs(w.progress - w._road / 90) < 1e-9);
     assert.ok(w.items.includes(bed));
     w.steer(lane);
     w.tick(10);

@@ -528,7 +528,8 @@ const LookOutWorld = (() => {
       for (const item of this.items) {
         if (item.z > this.distance + 11 || (item.kind === "turn" && !item.passed)) break;
         if (item.taken || item.passed || (item.kind !== "carrot" && item.kind !== "gold")) continue;
-        item.pulled ||= this.drops > 0;
+        // The gold above a sponge is only for those who bounce.
+        item.pulled ||= this.drops > 0 && (item.kind !== "gold" || item.y < 1.5);
         if (!item.pulled) continue;
         item.x += (r.x - item.x) * 7 * STEP;
         item.y += (r.y + .8 - item.y) * 7 * STEP;
@@ -671,7 +672,7 @@ const LookOutWorld = (() => {
         if (this._road > END) this._road = END;
       }
       this.distance = this._distance(this._road);
-      if (!this.lesson) this.progress = this.distance / this._bed;
+      if (!this.lesson) this.progress = this._road / END;  // each place takes a third of it
       this.drops = countdown(this.drops, STEP);
       this._move(STEP * (this.phase === "close" ? CLOSE : 1));
       if (this.phase === "close") {

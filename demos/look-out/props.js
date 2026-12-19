@@ -81,9 +81,9 @@ const LookOutProps = (() => {
     for (let i = 0; i < count; i++) {
       const at = z + .14 + i * gap;
       if (at <= -.95 || at > 62) continue;
-      const h = clamp((at + .95) / .84);
+      const down = 2.6 * (1 - clamp((at + .95) / .84));  // beside the runner it sinks into the floor
       s.shadow(x, at, 2.25, .83);
-      s.push(x, 0, at, 0, 0, 0, mix(.55, 1, s.camera.round), h, 1);
+      s.push(x, -down, at, 0, 0, 0, mix(.55, 1, s.camera.round), 1, 1);
       if (place === 1) sauce(s);
       else if (place === 2) shampoo(s);
       else chart(s, variant, i, at, gap, i < count - 1);

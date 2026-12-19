@@ -55,7 +55,8 @@
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
   @media (max-width: 1080px) { #optician { display: none; } }
   @media (max-width: 480px) { #five { display: none; } }
-  @media (max-height: 560px) { #chart { width: min(440px, 92vw); } #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
+  @media (max-width: 350px) { #way { width: 100px; } #lives svg { width: 21px; } }
+  @media (max-height: 560px) { #chart { width: min(416px, 92vw); } #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
 </style>
 </head>
 <body>
@@ -193,14 +194,14 @@ function finish() {
   enter("over"); scene = "over"; say("");
   const [one, many] = kind ? NAMES[kind][place] : [], why = !kind ? "" : n === 1 ? `You ran into ${one}.` : `${many} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
   chart(String(metres()), "", `metres. Caught ${PLACES[world.place][1]}${day > 1 ? ` on day ${day}` : ""}!`, `${why} ${carrots()}`.trim(), record ? first ? "" : "Your best run yet!" : `Your best run is ${best} metres.`, "Blink twice to run again");
-  optician.face("SmileTeeth");  // she got what she wanted
+  optician.face("SmileBig");  // she got what she wanted
 }
 
 /** In bed. The next day is faster. */
 function goodNight() {
   const first = best === 0, record = keepBest();
   enter("home"); scene = "home"; say("");
-  chart("HoME", "", "Good night! You made it to bed.", `${metres()} metres. ${carrots()}`, record && !first ? "Your best run yet!" : "", `Blink twice for day ${day + 1}`);
+  chart("HoME", "", "Good night! You made it to bed.", `${metres()} metres. ${carrots()} Tomorrow is faster.`, record && !first ? "Your best run yet!" : "", `Blink twice for day ${day + 1}`);
 }
 
 const LESSONS = { left: "Look left and keep looking", right: "Now look right", jump: "Blink to jump", duck: "Blink to duck", done: "Good eyes! Now run" };
@@ -266,6 +267,12 @@ function act(e) {
   }
 }
 
+/** Eaten carrots fly to the meter. */
+function aim() {
+  const to = $("meter").getBoundingClientRect(), all = $("stage").getBoundingClientRect();
+  if (stage) stage.meter = { x: (to.left + to.width / 2 - all.left) / all.width - .5, y: (to.top + to.height / 2 - all.top) / all.height };
+}
+
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -292,7 +299,7 @@ function frame(now) {
   if (AUTO && control) autopilot(now);
 }
 // The bar at the bottom comes later and may wrap.
-new ResizeObserver(() => stage?.resize()).observe($("stage"));
+new ResizeObserver(() => { stage?.resize(); aim(); }).observe($("stage"));
 // The game stands still in a hidden tab. Afterwards the eyes may be somewhere else.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && eyes && (mode === "run" || mode === "learn")) world.steer(eyes.lane); });
 
@@ -345,11 +352,13 @@ if (stage) Exg.start({
   onReady([p]) {
     eyes = new LookOutEyes(p.fs, { mains: p.mains, flip });
     control = p.welcome.mock && p.welcome.control_port ? `http://${new URL((Exg.query.get("ws") || "ws://localhost:1616").split(",")[0]).hostname}:${p.welcome.control_port}` : null;
-    welcome();
+    if (mode === "home") { since = 0; $("tag").textContent = `Blink twice for day ${day + 1}`; } else welcome();
   },
   onLost() {
+    eyes = control = null; held.clear();
+    if (mode === "home") { $("tag").textContent = "Waiting for a signal"; return; }  // sleep on
     if (mode === "run") keepBest();
-    eyes = control = null; held.clear(); enter("wait"); scene = "front"; world = fresh(true); say(""); optician.face("Smile");
+    enter("wait"); scene = "front"; world = fresh(true); say(""); optician.face("Smile");
     chart("LOOK", "OUT", "No signal from your eyes", "Start the simulator with exgsim\u00a0\u2011\u2011mode\u00a0eog, or connect the board.", "", "Waiting for a signal");
   },
   onSample(i, uV, t) { if (i === 0 && eyes) for (const e of eyes.push(uV, t)) if (!document.hidden) act(e); },
