@@ -3,9 +3,9 @@ const LookOutWorld = (() => {
   const HZ = 120, STEP = 1 / HZ, LANE = 2.4, LANES = [-1, 0, 1];
   const LEFT = .21, RIGHT = .37, BACK_LEFT = .37, BACK_RIGHT = .21;
   const BLINK_MAX = .27, STARE = 3.2, BUFFER = .25;
-  const BEAT = 1.25, SWING = 1.5, STAGE = 20, RAMP = 65;
+  const BEAT = 1.25, SWING = 1.5, ROOM = 30, END = 3 * ROOM, RAMP = 65;
   const TURN = .2, AIR = .72, APEX = 1.9, DUCK = .65, GRAVITY = 8 * APEX / AIR ** 2;
-  const FLIGHT = 1.5, HIGH = 4.2, FLOAT = 8 * HIGH / FLIGHT ** 2;  // a jump from a contact lens
+  const FLIGHT = 1.5, HIGH = 4.2, FLOAT = 8 * HIGH / FLIGHT ** 2;  // a jump from a sponge
   const GRACE = .4, CLOSE = .12, SLOW = .85, DROPS = 6;
   const HEAL = 150, MORE = 150;      // carrots for the first new eye, and how much more for each next one
   const WALL = 2.2;                  // how far the road goes on behind a turn
@@ -15,33 +15,34 @@ const LookOutWorld = (() => {
   const ease = t => t * t * (3 - 2 * t);
   const countdown = (seconds, dt) => seconds <= dt + 1e-9 ? 0 : seconds - dt;
   const difficulty = t => ease(Math.min(1, t / RAMP));
-  const pace = t => 9 + 8 * difficulty(t);
 
   // Integrate the speed curve once. Patterns are written in seconds of road,
   // so a slowdown stretches the gaps without moving anything already in sight.
-  function distance(t) {
+  function integral(t) {
     const u = Math.min(1, t / RAMP);
-    return 9 * t + 8 * (RAMP * u ** 3 * (1 - u / 2) + Math.max(0, t - RAMP));
+    return RAMP * u ** 3 * (1 - u / 2) + Math.max(0, t - RAMP);
   }
 
   // Read each line from the middle. Side rows can face either way.
   const out = { side: true, charts: [0] }, gap = { side: true, charts: [-1, 0] };
   const fork = { ...out, fork: true, rich: true }, hold = { ...gap, length: 10 };
-  const home = { charts: [-1, 1] }, tunnel = { ...home, length: 10, rich: true };
+  const middle = { charts: [-1, 1] }, tunnel = { ...middle, length: 10, rich: true };
   const narrow = { charts: [1], narrow: true }, feast = { rich: true };
   const hop = { onions: LANES }, stair = { onions: [0], charts: [1] };
   const low = { wands: [0] }, duck = { wands: LANES };
-  const corner = { side: true, corner: true }, spring = { lens: true };
+  const corner = { side: true, corner: true }, spring = { sponge: true };
   const phrases = [
-    [out, home], [fork, tunnel], [gap, home, hop], [out, home, low],
-    [hop, gap, home], [stair, out, tunnel], [low, gap, home], [gap, narrow, tunnel],
-    [gap, gap, home], [out, gap, tunnel], [hold, home, stair], [fork, home, hop],
-    [out, home, gap, home], [gap, home, fork, tunnel], [gap, gap, gap, home],
-    [stair, gap, home, hop], [hop, low, out, home], [low, hold, home, hop],
-    [hop, out, gap, home], [fork, home, low, hop], [hold, gap, home, low],
-    [duck, gap, tunnel], [gap, home, duck], [stair, duck, hold, home],
-    [duck, out, gap, home], [gap, gap, home, duck], [hop, duck, gap, home],
-    [duck, hop, fork, home]
+    [out, middle], [fork, tunnel], [hold, middle], [gap, middle], [stair, low],
+    [hold, tunnel], [hop, low], [low, hop], [hop, duck], [duck, hop],
+    [gap, middle, hop], [out, middle, low],
+    [hop, gap, middle], [stair, out, tunnel], [low, gap, middle], [gap, narrow, tunnel],
+    [gap, gap, middle], [out, gap, tunnel], [hold, middle, stair], [fork, middle, hop],
+    [out, middle, gap, middle], [gap, middle, fork, tunnel], [gap, gap, gap, middle],
+    [stair, gap, middle, hop], [hop, low, out, middle], [low, hold, middle, hop],
+    [hop, out, gap, middle], [fork, middle, low, hop], [hold, gap, middle, low],
+    [duck, gap, tunnel], [gap, middle, duck], [stair, duck, hold, middle],
+    [duck, out, gap, middle], [gap, gap, middle, duck], [hop, duck, gap, middle],
+    [duck, hop, fork, middle]
   ];
 
   function latency(from, lane, blink) {
@@ -51,26 +52,42 @@ const LookOutWorld = (() => {
   }
 
   class World {
-    constructor({ seed = 1, lessons = false } = {}) {
+    constructor({ seed = 1, lessons = false, day = 1 } = {}) {
+      this.day = day;
+      this.place = this.progress = 0;
+      const extra = lessons ? 0 : Math.min(.2, (day - 1) * .04);
+      this._start = extra ? 9 + 8 * difficulty(35) + 17 * (extra - .04) : 9;
+      this._gain = 17 * (1 + extra) - this._start;
+      this._kitchen = this._distance(ROOM);
+      this._bathroom = this._distance(2 * ROOM);
+      this._bed = this._distance(END);
       this.time = this.distance = this.carrots = this.drops = 0;
       this.meter = 0; this.full = HEAL;  // carrots since the last new eye, and how many it takes
-      this.speed = pace(0);
+      this.speed = this._start;
       this.lives = 3; this.phase = "run"; this.slow = 1;
       this.runner = { x: 0, y: 0, vx: 0, vy: 0, lane: 0, grounded: true,
         duck: 0, shield: false, safe: 0, hurt: Infinity };
       this.items = [];
       this.lesson = this.stare = null;
-      this.stage = 1;
+      this._sharp = this._short = 0;
       this._seed = Math.imul(seed, 2654435761) >>> 0;
       this._events = []; this._rows = []; this._ahead = [];
       this._frames = this._fraction = this._road = this._id = this._streak = 0;
-      this._onion = this._wand = this._lens = -Infinity; this._buffer = this._hopping = this._flying = false;
+      this._onion = this._wand = this._sponge = -Infinity; this._buffer = this._hopping = this._flying = false;
       this._turn = TURN; this._slide = 0; this._dropping = false;
       this._recent = []; this._sides = [];
-      this._nextGate = 28; this._nextCorner = 9 + this._random(4); this._nextLens = 17 + this._random(5); this._last = { at: 0, lane: 0, delay: 0 };
-      this._sign = distance(2 * STAGE) + VIEW;
+      this._last = { at: 0, lane: 0, delay: 0 };
+      this._sign = day > 1 ? 0 : Infinity;
       if (lessons) this._teach(0);
+      else this._course();
       this._fill();
+    }
+
+    _pace(t) { return this._start + this._gain * difficulty(t); }
+    _distance(t) { return this._start * t + this._gain * integral(t); }
+
+    _place(z) {
+      return this.lesson || z < this._kitchen ? 0 : z < this._bathroom ? 1 : 2;
     }
 
     _random(n) {
@@ -88,7 +105,7 @@ const LookOutWorld = (() => {
     _item(kind, lane, z, y = 0, length = 0, variant = this._random(8)) {
       const x = lane * (kind === "decoy" ? 5.2 : LANE);
       this._ahead.push({ id: ++this._id, kind, lane, x, y, z, length,
-        taken: false, passed: false, variant });
+        taken: false, passed: false, variant, place: this._place(z) });
       this._unsorted = true;
     }
 
@@ -100,53 +117,108 @@ const LookOutWorld = (() => {
       return side;
     }
 
-    _pattern() {
-      const t = this._last.at;
-      const beat = 1.45 - .2 * difficulty(t);
-      const choices = phrases.filter(rows => {
-        if (this._recent.includes(rows) || (t < 15 && rows.includes(duck))) return false;
-        if (!t && !rows[0].side) return false;
-        if (this._last.drops && rows[0].side) return false;
-        if (this._last.blink && !rows[0].side) return false;
-        return t + rows.length * beat + 1.3 <= this._nextGate;
-      });
-      if (!choices.length) return this._stretch();
-      if (t >= this._nextCorner && !this._last.drops) {
-        // Now and then two corners in a row.
-        const twice = t > 30 && !this._random(3);
-        this._nextCorner = t + 12 + this._random(6);
-        return this._rowsOf(twice ? [corner, corner] : [corner]);
+    // Write the whole day in road seconds. Each phrase ends in the middle.
+    _course() {
+      const first = 10 + this._random(21) / 10;
+      const eyeTest = this.day === 1 ? 0 : this._random(3);
+      const sponge = this.day === 1 ? 2 : this._random(3);
+      this._patterns(first - 1.45);
+      this._cornerAt(first);
+      this._patterns(19.2);
+      if (eyeTest === 0) this._stretch(20);
+      else this._patterns(22.8);
+      this._drops(24.3);
+      if (sponge === 0) this._springAt(26);
+      else if (this.day > 1) this._patterns(28.4);
+      this._door(1);
+
+      this._patterns(36.25);
+      this._cornerAt(37.7);
+      if (eyeTest === 1) this._stretch(40.7);
+      else this._patterns(43.6);
+      this._drops(45);
+      if (sponge === 1) this._springAt(47);
+      this._patterns(51.7);
+      this._cornerAt(53.2);
+      this._patterns(58.4);
+      this._door(2);
+
+      this._patterns(64.6);
+      if (this.day === 1) this._springAt(66);
+      if (eyeTest === 2) {
+        this._cornerAt(67.5);
+        this._stretch(70.7);
+      } else {
+        this._patterns(70.55);
+        this._cornerAt(72);
       }
-      if (t >= this._nextLens && !this._last.blink && t + 4 < this._nextGate) {
-        this._nextLens = t + 19 + this._random(6);
-        return this._rowsOf([spring]);
-      }
-      const rows = choices[this._random(choices.length)];
-      this._recent.unshift(rows);
-      if (this._recent.length > 4) this._recent.pop();
-      this._rowsOf(rows);
+      this._drops(75);
+      if (sponge === 2) this._springAt(77);
+      this._patterns(86.9);
+      for (let i = 1; i <= 15; i++) this._item("carrot", 0, this._distance(END - i * .16), .82);
+      this._item("bed", 0, this._bed);
     }
 
-    _rowsOf(rows) {
-      const beat = 1.45 - .2 * difficulty(this._last.at);
-      for (const row of rows) {
-        const last = this._last;
-        const mirror = row.side ? this._side() : last.lane || (this._random(2) ? 1 : -1);
-        const lane = row.side ? mirror : 0;
-        const blink = row.onions || row.wands || row.lens;
-        const delay = latency(last.lane, lane, blink);
-        const min = Math.abs(last.lane - lane) === 2 ? SWING : BEAT;
-        // Leave room to react, to confirm, and to exit a long wall before turning.
-        const wall = last.length ? last.length / pace(last.at) + .55 : 0;
-        const at = last.at + Math.max(beat, min + delay - last.delay, min, wall);
-        this._last = { at, lane, delay, blink, length: row.length };
-        this._row(row, lane, mirror, at);
+    _door(n) {
+      const at = ROOM * n;
+      this._item("door", 0, this._distance(at), 0, 0, n);
+      this._short = 0;
+      this._last = { at: at + .11, lane: 0, delay: BACK_LEFT };
+    }
+
+    _cornerAt(at) {
+      const lane = this._side();
+      this._row(corner, lane, lane, at);
+    }
+
+    _springAt(at) { this._row(spring, 0, 1, at); }
+
+    _patterns(end) {
+      while (this._last.at + 2 * BEAT <= end) {
+        const t = this._last.at;
+        const choices = phrases.filter(rows => {
+          if (this.day > 1 && rows.length === 2 && !rows[0].side) return false;
+          if (this._recent.includes(rows) || (t < 15 && rows.includes(duck))) return false;
+          if (!t && !rows[0].side) return false;
+          if (this._last.blink && !rows[0].side) return false;
+          // Leave space for either direction, including the slower look back.
+          for (const side of [-1, 1]) {
+            let last = this._last;
+            for (const row of rows) last = this._nextRow(last, row, last.lane ? -last.lane : side);
+            if (last.at > end) return false;
+          }
+          return true;
+        });
+        if (!choices.length) return;
+        const pairs = choices.filter(rows => rows.length === 2);
+        const pool = pairs.length && !this._random(2) ? pairs : choices;
+        const rows = pool[this._random(pool.length)];
+        this._recent.unshift(rows);
+        if (this._recent.length > 4) this._recent.pop();
+        for (let row of rows) {
+          if (this.day > 1 && row === gap) row = hold;
+          const mirror = row.side ? this._side() : this._last.lane || (this._random(2) ? 1 : -1);
+          this._last = this._nextRow(this._last, row, mirror);
+          this._row(row, this._last.lane, mirror, this._last.at);
+        }
       }
     }
 
-    _stretch() {
-      const start = Math.max(this._nextGate, this._last.at + 1.3), end = start + STARE;
-      this._item("gate", 0, distance(start), 0, 0, 0);
+    _nextRow(last, row, mirror) {
+      const beat = this.day === 1 ? 1.38 - .13 * difficulty(last.at) : BEAT;
+      const lane = row.side ? mirror : 0;
+      const blink = row.onions || row.wands;
+      const delay = latency(last.lane, lane, blink);
+      const min = Math.abs(last.lane - lane) === 2 ? SWING : BEAT;
+      // Leave room to react, confirm, and exit a long wall before turning.
+      const wall = last.length ? last.length / this._pace(last.at) + .55 : 0;
+      const at = last.at + Math.max(beat, min + delay - last.delay, min, wall);
+      return { at, lane, delay, blink, length: row.length };
+    }
+
+    _stretch(start) {
+      const end = start + STARE;
+      this._item("gate", 0, this._distance(start), 0, 0, 0);
       const side = this._random(3) ? this._side() : 0;
       if (side) {
         this._rows.push({ at: start + .85, lane: side, act: "steer" },
@@ -155,68 +227,77 @@ const LookOutWorld = (() => {
       for (let i = 1; i < 32; i++) {
         const lane = i >= 7 && i < 23 ? side : 0;
         if (side && (i === 5 || i === 6 || i === 21 || i === 22)) continue;
-        this._item("gold", lane, distance(start + i / 10), .82);
+        this._item("gold", lane, this._distance(start + i / 10), .82);
       }
-      this._item("gate", 0, distance(end), 0, 0, 1);
-      this._nextGate = start + 36 + this._random(4);
-      // The drops pull in the carrots of all three lanes, so the eyes can rest in the middle.
-      this._last = { at: end + 1.1, lane: 0, delay: BACK_LEFT, drops: true };
-      this._row({ ...feast, drops: true }, 0, 1, this._last.at);
+      this._item("gate", 0, this._distance(end), 0, 0, 1);
+    }
+
+    _drops(at) {
+      this._row({ ...feast, drops: true }, 0, 1, at);
+      this._last = { at: at + (this.day === 1 ? 1 : .1), lane: 0, delay: BACK_LEFT };
     }
 
     _row(row, lane, mirror, at) {
-      const act = row.onions || row.lens ? "jump" : row.wands ? "duck" : "steer";
-      const z = distance(at);
+      const act = row.onions || row.sponge ? "jump" : row.wands ? "duck" : "steer";
+      const z = this._distance(at);
       this._rows.push({ at, lane, act });
       if (row.corner) return this._corner(lane, at);
-      if (row.lens) return this._spring(at);
-      // From 45 s on, giant fingers stand in for some of the short charts.
-      const block = at > 45 && row.charts && !row.length && !row.narrow && !this._random(3) ? "finger" : "chart";
+      if (row.sponge) return this._spring(at);
+      const place = this._place(z);
+      // Only one finger can stab at a time.
+      const short = row.charts && !row.length && !row.narrow;
+      const poke = short && (place || this.day > 1) &&
+        (this._short++ % 3 === 0 || place === 1 && row.charts.length === 1);
       for (const side of row.charts || []) {
-        const length = row.narrow ? pace(at) * 1.1 : row.length || CHART.length;
+        const length = row.narrow ? this._pace(at) * 1.1 : row.length || CHART.length;
+        const block = poke && side === row.charts[0] ? "finger" : "chart";
         this._item(block, side * mirror || 0, z - CHART.length / 2, 0, length);
       }
-      if (row.narrow) this._item("chart", -mirror, distance(at + .5), 0, pace(at) * .6);
+      if (row.narrow) this._item("chart", -mirror, this._distance(at + .5), 0, this._pace(at) * .6);
       if (row.onions) for (const side of row.onions) this._item("onion", side, z - .45, 0, .9);
       if (row.wands) for (const side of row.wands) this._item("mascara", side, z - .3, WAND, .6);
-      if (row.charts && z >= this._sign) {
+      // From the second day on, the optician puts up signs that point the wrong way.
+      if (row.charts && !place && z >= this._sign) {
         this._item("decoy", -lane || mirror, z);
-        this._sign = distance(at + 4 + this._random(5));
+        this._sign = this._distance(at + 4 + this._random(5));
       }
 
       const spacing = row.rich ? .082 : row.onions ? .12 : .16;
       const before = row.rich ? 2 : row.onions ? 3 : 1;
-      const after = row.length ? Math.floor(row.length / pace(at) / spacing) : row.rich ? 8 : before;
+      const after = row.length ? Math.floor(row.length / this._pace(at) / spacing) : row.rich ? 8 : before;
       for (let i = -before; i <= after; i++) {
-        const here = distance(at + i * spacing);
+        const here = this._distance(at + i * spacing);
         const arc = row.onions ? APEX * (1 - (i / before) ** 2) : 0;
         if (i === 0 && row.drops) this._item("drops", lane, here, 1);
         else this._item("carrot", lane, here, row.wands ? .48 : .82 + arc);
         if (row.fork && i >= 0 && i % 3 === 0) this._item("carrot", -lane, here, .82);
       }
-      if (row.drops) for (let i = 6; i < 60; i++) this._item("carrot", i % 3 - 1, distance(at + i / 12), .82);
+      if (row.drops) {
+        const count = this.day > 1 ? 22 : place === 0 ? 60 : 30;
+        for (let i = 6; i < count; i++) this._item("carrot", i % 3 - 1, this._distance(at + i / 12), .82);
+      }
     }
 
-    /** A contact lens to bounce on, with gold along the flight. Nothing happens without a blink. */
+    /** A sponge to bounce on, with gold along the flight. Nothing happens without a blink. */
     _spring(at) {
-      this._item("lens", 0, distance(at));
-      for (let i = -6; i < -3; i++) this._item("carrot", 0, distance(at + i * .13), .82);
+      this._item("sponge", 0, this._distance(at));
+      for (let i = -6; i < -3; i++) this._item("carrot", 0, this._distance(at + i * .13), .82);
       for (let i = 1; i <= 9; i++) {
         const t = i / 10;
-        this._item("gold", 0, distance(at + t * FLIGHT), .82 + 4 * HIGH * t * (1 - t));
+        this._item("gold", 0, this._distance(at + t * FLIGHT), .82 + 4 * HIGH * t * (1 - t));
       }
       this._last = { at: at + FLIGHT, lane: 0, delay: BLINK_MAX, blink: true };
     }
 
     /** The road turns to one side. Look there in time, or run into the sign. */
     _corner(lane, at) {
-      const z = distance(at);
+      const z = this._distance(at);
       this._item("turn", lane, z);
       for (const side of [0, -lane]) this._item("wall", side, z + WALL, 0, .6);
-      for (let i = -1; i <= 3; i++) this._item("carrot", lane, distance(at + i * .13), .82);
+      for (let i = -1; i <= 3; i++) this._item("carrot", lane, this._distance(at + i * .13), .82);
       // Then back to the middle, with time to see the new road.
-      const back = at + Math.max(1.3, BEAT + latency(lane, 0) - this._last.delay);
-      for (let i = -1; i <= 3; i++) this._item("carrot", 0, distance(back + i * .13), .82);
+      const back = at + Math.max(1.3, BEAT + latency(lane, 0) - latency(0, lane));
+      for (let i = -1; i <= 3; i++) this._item("carrot", 0, this._distance(back + i * .13), .82);
       this._rows.push({ at: back, lane: 0, act: "steer" });
       this._last = { at: back, lane: 0, delay: latency(lane, 0) };
     }
@@ -234,7 +315,6 @@ const LookOutWorld = (() => {
 
     _fill() {
       const end = this.distance + VIEW;
-      while (!this.lesson && distance(this._last.at) < end + 6) this._pattern();
       if (this._unsorted) {
         this._ahead.sort((a, b) => a.z - b.z);
         this._unsorted = false;
@@ -246,9 +326,11 @@ const LookOutWorld = (() => {
       while (this.items.length && this.items[0].z < this.distance - 12) this.items.shift();
     }
 
+    _finished() { return this.phase === "over" || this.phase === "home"; }
+
     // "in" targets confirmation. Start reacting one human + detector delay earlier.
     plan() {
-      if (this.phase === "over") return null;
+      if (this._finished()) return null;
       const r = this.runner;
       for (const row of this._rows) {
         const gap = row.at - this._road;
@@ -263,8 +345,8 @@ const LookOutWorld = (() => {
           return { act: "steer", lane, in: Math.max(0, eta - AIR / 2) };
         }
         if (row.act === "steer") continue;
-        if (row.act === "jump" && (this._onion === distance(row.at) - .45 || this._lens === distance(row.at))) continue;
-        if (row.act === "duck" && this._wand > distance(row.at)) continue;
+        if (row.act === "jump" && (this._onion === this._distance(row.at) - .45 || this._sponge === this._distance(row.at))) continue;
+        if (row.act === "duck" && this._wand > this._distance(row.at)) continue;
         return { act: row.act, lane, in: Math.max(0, eta - AIR / 2) };
       }
       return null;
@@ -272,7 +354,7 @@ const LookOutWorld = (() => {
 
     steer(lane, age = 0) {
       const r = this.runner;
-      if (this.phase === "over" || lane === r.lane || !LANES.includes(lane)) return;
+      if (this._finished() || lane === r.lane || !LANES.includes(lane)) return;
       this._from = r.x; this._turn = 0;
       r.lane = lane;
       this._emit("steer", { lane });
@@ -280,7 +362,7 @@ const LookOutWorld = (() => {
     }
 
     _aheadIn(seconds) {
-      return distance(this._road + seconds - (1 - SLOW) * Math.min(seconds, this.drops));
+      return this._distance(this._road + seconds - (1 - SLOW) * Math.min(seconds, this.drops));
     }
 
     _jump() {
@@ -295,17 +377,17 @@ const LookOutWorld = (() => {
       this._flying = true;
       this._slide = r.duck = 0;
       // After a late blink the flight is shorter, so that it always ends at the same place.
-      const speed = pace(this._road);
-      const late = Math.max(0, (this.distance - this._lens) / speed);
+      const speed = this._pace(this._road);
+      const late = Math.max(0, (this.distance - this._sponge) / speed);
       const duration = FLIGHT - late;
       r.grounded = false; r.vy = FLOAT * duration / 2 - r.y / duration;
       // Take all the gold along, wherever in the window the blink came.
-      for (const i of this.items) if (i.kind === "gold" && i.z > this._lens && i.z < this._lens + 1.1 * FLIGHT * speed) i.pulled = true;
+      for (const i of this.items) if (i.kind === "gold" && i.z > this._sponge && i.z < this._sponge + 1.1 * FLIGHT * speed) i.pulled = true;
       this._emit("fly");
     }
 
     blink(age = 0) {
-      if (this.phase === "over") return;
+      if (this._finished()) return;
       if (this.stare !== null && this.time + this._fraction * STEP - age >= this._entered) {
         this.stare = null;
         for (const item of this.items) {
@@ -316,11 +398,11 @@ const LookOutWorld = (() => {
 
       const r = this.runner;
       if (this._hopping || this._flying) return;
-      const lens = this.items.find(i => i.kind === "lens" && i.z > this.distance - .25 * this.speed);
-      if (lens && !r.lane && lens.z !== this._lens && lens.z <= this._aheadIn(.58)) {
-        // Land on the lens even if a stray blink already started a jump.
-        const wait = (lens.z - this.distance) / this.speed;
-        this._lens = lens.z;
+      const sponge = this.items.find(i => i.kind === "sponge" && i.z > this.distance - .25 * this.speed);
+      if (sponge && !r.lane && sponge.z !== this._sponge && sponge.z <= this._aheadIn(.58)) {
+        // Land on the sponge even if a stray blink already started a jump.
+        const wait = (sponge.z - this.distance) / this.speed;
+        this._sponge = sponge.z;
         this._dropping = false;
         if (wait < .05) return this._fly();
         this._hopping = true;
@@ -369,7 +451,7 @@ const LookOutWorld = (() => {
       this._speed();
       if (this._hit.kind === "wall") {
         const turn = this.items.find(i => i.kind === "turn" && i.z + WALL === this._hit.z);
-        this._takeTurn(turn);
+        this._takeTurn(turn, false);
       }
     }
 
@@ -465,10 +547,17 @@ const LookOutWorld = (() => {
       return !this.items.some(i => i.length && i.lane === lane && i.z <= z && z <= i.z + i.length);
     }
 
-    _takeTurn(item) {
+    _takeTurn(item, sharp) {
       item.passed = true;
       for (const i of this.items) if (i.kind === "wall" && i.z === item.z + WALL) i.passed = true;
-      this._emit("turn", { lane: item.lane, z: item.z });
+      this._sharp = sharp ? this._sharp + 1 : 0;
+      const fields = { lane: item.lane, z: item.z };
+      if (this._sharp === 3) {
+        fields.bonus = 10;
+        this._sharp = 0;
+      }
+      this._emit("turn", fields);
+      if (fields.bonus) this._eat(fields.bonus);
     }
 
     _check() {
@@ -478,6 +567,17 @@ const LookOutWorld = (() => {
         if (dz < -.65) break;
         if (item.passed || item.taken) continue;
         const dx = Math.abs(r.x - item.x);
+        if (item.kind === "door" || item.kind === "bed") {
+          if (dz < 0) continue;
+          item.passed = true;
+          if (item.kind === "bed") {
+            this.phase = "home";
+            return this._emit("home", { day: this.day });
+          }
+          this.place = item.variant;
+          this._emit("place", { n: this.place });
+          continue;
+        }
         if (item.kind === "gate") {
           if (dz < 0) continue;
           item.passed = true;
@@ -494,15 +594,19 @@ const LookOutWorld = (() => {
         }
         if (item.kind === "turn") {
           // After a crash, or with sunglasses, the runner finds the way alone.
-          if (dz < 0 || (r.lane !== item.lane && dz < WALL + .7)) continue;
-          this._takeTurn(item);
+          if (dz < 0) continue;
+          if (r.lane !== item.lane) {
+            item.late = true;
+            if (dz < WALL + .7) continue;
+          }
+          this._takeTurn(item, !item.late);
           continue;
         }
         if (!item.length) {
           if (dz > .65) {
             item.passed = true;
             if (item.kind === "carrot") this._streak = 0;
-          } else if (item.pulled || (item.kind !== "decoy" && item.kind !== "lens" &&
+          } else if (item.pulled || (item.kind !== "decoy" && item.kind !== "sponge" &&
               dx < 1.18 && (item.kind === "drops" || Math.abs(r.y + .9 - item.y) < 1.45))) {
             this._pick(item);
           }
@@ -526,6 +630,7 @@ const LookOutWorld = (() => {
     _crash() {
       const id = this._hit.id, r = this.runner;
       this.phase = "run";
+      this._sharp = 0;
       this._hit.passed = true;
       r.safe = 1.6;
       if (r.shield) {
@@ -538,7 +643,7 @@ const LookOutWorld = (() => {
           const near = this._aheadIn(1), far = this._aheadIn(2.5);
           this.items = this.items.filter(i => !i.length || i.z < near || i.z > far);
           this._rows = this._rows.filter(row => {
-            const z = distance(row.at) - (row.act === "jump" ? .45 : row.act === "duck" ? .3 : .6);
+            const z = this._distance(row.at) - (row.act === "jump" ? .45 : row.act === "duck" ? .3 : .6);
             return z < near || z > far;
           });
         }
@@ -553,15 +658,20 @@ const LookOutWorld = (() => {
 
     _speed() {
       this.slow = (this.drops > 0 ? SLOW : 1) * (this.phase === "close" ? CLOSE : 1);
-      this.speed = pace(this._road) * this.slow;
+      this.speed = this._pace(this._road) * this.slow;
     }
 
     _step() {
       this.time = ++this._frames / HZ;
-      if (!this.lesson && this._frames % (STAGE * HZ) === 0) this._emit("stage", { n: ++this.stage });
       if (this.stare !== null) this.stare = countdown(this.stare, STEP);
       this._road += STEP * this.slow;
-      this.distance = distance(this._road);
+      if (!this.lesson) {
+        const next = (this.place + 1) * ROOM;
+        if (Math.abs(this._road - next) < 1e-9) this._road = next;
+        if (this._road > END) this._road = END;
+      }
+      this.distance = this._distance(this._road);
+      if (!this.lesson) this.progress = this.distance / this._bed;
       this.drops = countdown(this.drops, STEP);
       this._move(STEP * (this.phase === "close" ? CLOSE : 1));
       if (this.phase === "close") {
@@ -589,11 +699,11 @@ const LookOutWorld = (() => {
     }
 
     tick(dt) {
-      if (!(dt > 0 && Number.isFinite(dt)) || this.phase === "over") return;
+      if (!(dt > 0 && Number.isFinite(dt)) || this._finished()) return;
       this._fraction += dt * HZ;
       const frames = Math.floor(this._fraction + 1e-8);
       this._fraction -= frames;
-      for (let i = 0; i < frames && this.phase !== "over"; i++) this._step();
+      for (let i = 0; i < frames && !this._finished(); i++) this._step();
     }
   }
   return World;

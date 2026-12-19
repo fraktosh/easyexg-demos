@@ -27,6 +27,7 @@ const LookOutSound = (() => {
   return class LookOutSound {
     constructor() {
       this._on = false;
+      this._place = 0;
       this._voices = new Map();
       this._schedule = this._schedule.bind(this);
     }
@@ -58,7 +59,7 @@ const LookOutSound = (() => {
       } else if (this._on) {
         this._on = false;
         this._stopLoop(true);
-        if (this._scene !== "over") this._scene = null;
+        if (this._scene !== "over" && this._scene !== "home") this._scene = null;
         this._sleep = setTimeout(() => this._ctx.suspend(), 65);
       }
     }
@@ -143,18 +144,32 @@ const LookOutSound = (() => {
       if (this._last && i % 4 < 2) this._tone(at, i % 4 ? 98 : 82, .19, i % 4 ? .11 : .17, 52, "triangle", out);
       if (i % 2 || accent < .38) {
         const level = (i % 2 ? .06 : .027) * (.8 + .4 * accent);
-        this._noise(at, 8200, 4600, .09, level, .006, .22, out);
+        if (this._place === 1) {
+          // Two soft strokes of a shaker.
+          this._noise(at, 4200, 7600, .09, level, .023, -.24, out);
+          this._noise(at + .064, 7200, 3600, .095, level * .6, .018, .24, out);
+        } else if (this._place === 2) {
+          this._noise(at, 5400, 2600, .12, level * .6, .02, .22, out);
+        } else this._noise(at, 8200, 4600, .09, level, .006, .22, out);
       }
       const n = melody || (i === 7 && accent > .65 ? root + 2 : 0);
       if (n) {
-        this._pluck(at, note(n), .083 + accent * .018, out);
-        if (this._wet) this._tone(at + .14, note(n) * 1.01, .34, .038, note(n), "sine", out);
+        const hz = note(n), level = .083 + accent * .018;
+        if (this._place === 1) {
+          this._tone(at, hz, .39, level * .8, hz, "sine", out);
+          this._tone(at, hz / 2, .27, level * .42, hz / 2, "triangle", out);
+        } else if (this._place === 2) {
+          this._tone(at, hz, .48, level * .72, hz, "sine", out);
+        } else this._pluck(at, hz, level, out);
+        if (this._wet || this._place === 2) {
+          this._tone(at + .14, hz * 1.01, .34, this._wet ? .038 : .024, hz, "sine", out);
+        }
       }
     }
 
     // The audio clock keeps time between draws. Skip missed eighths after a long sleep.
     _schedule() {
-      if (!this._on || this._scene === "over") return;
+      if (!this._on || this._scene === "over" || this._scene === "home") return;
       const now = this._ctx.currentTime;
       const ahead = typeof document !== "undefined" && document.hidden ? 1.3 : .16;
       if (this._next < now) {
@@ -191,8 +206,10 @@ const LookOutSound = (() => {
 
     frame(world, scene) {
       if (!this._on) return;
+      if (scene === "home" || (scene === "run" && world.phase === "home")) return this._home();
       if (scene === "over" || (scene === "run" && world.phase === "over")) return this._over();
       const run = scene === "run", slow = run ? world.slow || 1 : 1;
+      this._place = run ? world.place : 0;
       // The world has already multiplied road speed by slow.
       const pace = run ? world.speed / slow : 9;
       this._target = 112 + 36 * Math.max(0, Math.min(1, (pace - 9) / 8));
@@ -211,6 +228,20 @@ const LookOutSound = (() => {
       this._schedule();
       this._timer = setInterval(this._schedule, 40);
       if (typeof document !== "undefined") document.addEventListener("visibilitychange", this._schedule);
+    }
+
+    _home() {
+      if (this._scene === "home") return;
+      this._stopLoop(true);
+      this._scene = "home";
+      this._feel(false, false);
+      const t = this._ctx.currentTime + .06, out = this._music;
+      // Rock down to a quiet C major chord.
+      this._tone(t, note(5) / 2, .86, .09, note(5) / 2, "sine", out);
+      this._tone(t, note(5), .64, .105, note(5), "sine", out);
+      this._tone(t + .28, note(3), .65, .09, note(3), "sine", out);
+      this._tone(t + .59, note(2), .63, .075, note(2), "sine", out);
+      for (const n of [1, 5, 10]) this._tone(t + .98, note(n) / 2, 1.25, .066, note(n) / 2, "sine", out);
     }
 
     _over() {
@@ -306,8 +337,13 @@ const LookOutSound = (() => {
             this._pluck(t + .14, note(9), .115);
           }
           break;
-        case "stage":
-          [3, 5, 6, 8].forEach((n, i) => this._pluck(t + i * .074, note(n), .105));
+        case "place":
+          this._place = e.n;
+          this._tone(t, note(12), .67, .105);
+          this._tone(t + .16, note(8), .88, .105);
+          break;
+        case "home":
+          this._home();
           break;
         case "lesson":
           this._tone(t, note(9), .48, .085);

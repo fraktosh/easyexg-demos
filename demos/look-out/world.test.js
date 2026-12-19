@@ -11,7 +11,7 @@ function send(w, { act, lane }, age = 0) {
 function until(w, ready, play = false, limit = 15) {
   const end = w.time + limit;
   while (!ready()) {
-    assert.ok(w.time < end && w.phase !== "over", `stuck at ${w.time} in ${w.lesson || w.phase}`);
+    assert.ok(w.time < end && w.phase !== "over" && w.phase !== "home", `stuck at ${w.time} in ${w.lesson || w.phase}`);
     if (play) {
       const p = w.plan();
       if (p && p.in <= 1 / 120) send(w, p);
@@ -34,7 +34,7 @@ test("same seed and input times, from single steps to uneven batches", () => {
         dt -= part;
       }
     }
-    assert.equal(w.time, 120);
+    assert.equal(w.phase, "home");
     return [w.runner, w.items, w.time, w.distance, w.speed, w.plan(), w.takeEvents()];
   }
   const expected = run([1 / 120]);
@@ -43,6 +43,112 @@ test("same seed and input times, from single steps to uneven batches", () => {
   const road = seed => new World({ seed }).items.map(i => [i.kind, i.lane, i.z]);
   assert.deepEqual(road(1), road(1));
   assert.notDeepEqual(road(1), road(3));
+});
+
+test("doors, clear approaches, local hazards and the carrot path to bed", () => {
+  const gatesByPlace = new Set(), sponges = new Set();
+  for (const day of [1, 2, 3, 8]) for (let seed = 1; seed <= 200; seed++) {
+    const w = new World({ seed, day });
+    const items = [...w.items, ...w._ahead];
+    const of = kind => items.filter(i => i.kind === kind);
+    const doors = of("door"), bed = items.at(-1);
+    assert.deepEqual(doors.map(i => [i.lane, i.length, i.variant, i.z]),
+      [[0, 0, 1, w._distance(30)], [0, 0, 2, w._distance(60)]]);
+    assert.deepEqual([bed.kind, bed.lane, bed.length, bed.z], ["bed", 0, 0, w._distance(90)]);
+    const trail = items.filter(i => i.z >= w._distance(87.5) && i !== bed);
+    assert.ok(trail.length >= 12 && trail.every(i => i.kind === "carrot" && !i.lane));
+    for (const i of items) {
+      assert.equal(i.place, i.z < doors[0].z ? 0 : i.z < doors[1].z ? 1 : 2);
+      if (!i.length && i.kind !== "turn" && i.kind !== "sponge") continue;
+      for (const t of [30, 60]) {
+        assert.ok(i.z + i.length <= w._distance(t - 1) || i.z >= w._distance(t + 1.3),
+          `day ${day}, seed ${seed}, ${i.kind} at door ${t}`);
+      }
+      assert.ok(i.z + i.length <= w._distance(87.5));
+    }
+    const turns = of("turn");
+    assert.ok(turns[0].z >= w._distance(9) && turns[0].z <= w._distance(12));
+    assert.deepEqual([...new Set(turns.map(i => i.place))], [0, 1, 2]);
+    assert.deepEqual(of("drops").map(i => i.place), [0, 1, 2]);
+    assert.deepEqual(of("gate").map(i => i.variant), [0, 1]);
+    if (day === 1) {
+      const gates = of("gate");
+      assert.deepEqual(gates.map(i => i.place), [0, 0]);
+      assert.ok(items.every(i => i.place || i.z < gates[0].z || !i.length));
+      assert.deepEqual(of("sponge").map(i => i.place), [2, 2]);
+      assert.deepEqual([...new Set(of("finger").map(i => i.place))], [1, 2]);
+      for (const block of of("chart")) {
+        if (block.place === 1 && block.length === 1.2) {
+          assert.ok(items.some(i => i !== block && i.length && i.z === block.z));
+        }
+      }
+    } else {
+      for (const i of of("gate")) gatesByPlace.add(i.place);
+      for (const i of of("sponge")) sponges.add(i.place);
+    }
+  }
+  assert.equal(gatesByPlace.size, 3);
+  assert.equal(sponges.size, 3);
+});
+
+test("a perfect player reaches bed on five days for 200 seeds each", () => {
+  for (let day = 1; day <= 5; day++) for (let seed = 1; seed <= 200; seed++) {
+    const w = new World({ day, seed });
+    assert.equal(w.day, day);
+    assert.equal(w.progress, 0);
+    assert.equal(w.place, 0);
+    while (w.phase === "run" && w.time < 100) {
+      const p = w.plan();
+      if (p && p.in <= 1 / 30) send(w, p);
+      w.tick(1 / 30);
+    }
+    assert.equal(w.phase, "home", `day ${day}, seed ${seed} at ${w.time}`);
+    assert.equal(w.lives, 3);
+    assert.equal(w.progress, 1);
+    assert.equal(w.place, 2);
+    const events = w.takeEvents();
+    assert.ok(!events.some(e => e.type === "close" || e.type === "stage"));
+    assert.deepEqual(events.filter(e => ["place", "home"].includes(e.type)), [
+      { type: "place", n: 1 }, { type: "place", n: 2 }, { type: "home", day }
+    ]);
+  }
+});
+
+test("progress measures metres, bed works in any lane and stops time and input", () => {
+  for (const lane of [-1, 0, 1]) {
+    const w = new World({ day: 3 });
+    const bed = w._ahead.at(-1);
+    until(w, () => w._road >= 89, true, 95);
+    assert.equal(w.progress, w.distance / bed.z);
+    assert.ok(w.items.includes(bed));
+    w.steer(lane);
+    w.tick(10);
+    assert.equal(w.phase, "home");
+    assert.equal(w.distance, bed.z);
+    assert.equal(w.runner.lane, lane);
+    assert.deepEqual(w.takeEvents().at(-1), { type: "home", day: 3 });
+    const end = w.time;
+    w.tick(10);
+    w.blink();
+    w.steer(lane ? 0 : 1);
+    assert.equal(w.time, end);
+    assert.equal(w.plan(), null);
+    assert.equal(w.runner.lane, lane);
+    assert.ok(w.runner.grounded);
+    assert.deepEqual(w.takeEvents(), []);
+  }
+});
+
+test("day two picks up from 35 seconds, and top speed levels off at 120 percent", () => {
+  const first = new World();
+  assert.equal(new World({ day: 2 }).speed, first._pace(35));
+  let end = first._pace(90);
+  for (let day = 2; day <= 10; day++) {
+    const w = new World({ day });
+    assert.ok(w._pace(90) > end || end === 17 * 1.2);
+    end = w._pace(90);
+    assert.ok(end <= 17 * 1.2);
+  }
 });
 
 test("turn eases in and out, jump peaks at 1.9, second blink drops into a slide", () => {
@@ -96,16 +202,16 @@ function checkRoad(w) {
   }
 }
 
-test("50 seeds, 180 seconds each, human reaction and detector jitter, every carrot and no hits", () => {
+test("days 1, 3 and 8 leave time to react and confirm with detector jitter", () => {
   let swings = 0, ducks = 0, fastest = Infinity;
-  for (let seed = 1; seed <= 50; seed++) {
-    const w = new World({ seed });
+  for (const day of [1, 3, 8]) for (let seed = 1; seed <= 50; seed++) {
+    const w = new World({ seed, day });
     let state = seed, pending, last = -Infinity, cue = -Infinity, held = 0;
     function random() {
       state = (Math.imul(1103515245, state) + 12345) >>> 0;
       return state / 4294967296;
     }
-    for (let frame = 0; frame < 180 * 60; frame++) {
+    for (let frame = 0; w.phase !== "home" && frame < 100 * 60; frame++) {
       const lane = w.runner.lane;
       if (lane) assert.ok(w.time - held <= 2.5, `long hold on seed ${seed}`);
       if (!pending) {
@@ -135,9 +241,9 @@ test("50 seeds, 180 seconds each, human reaction and detector jitter, every carr
       }
       w.tick(1 / 60);
       checkRoad(w);
-      if (w.phase !== "run") assert.fail(`seed ${seed} in ${w.phase} at ${w.time}`);
+      if (w.phase !== "run" && w.phase !== "home") assert.fail(`seed ${seed} in ${w.phase} at ${w.time}`);
     }
-    assert.equal(w.time, 180);
+    assert.equal(w.phase, "home");
     assert.equal(w.lives, 3);
     assert.ok(w.carrots > 300 && w.runner.shield);
     const events = w.takeEvents();
@@ -249,12 +355,12 @@ test("a lane change cannot shake off carrots already pulled by the magnet", () =
   assert.ok(trail.every(i => !i.pulled || i.taken));
 });
 
-test("a blink near the contact lens ends in a long flight with all the gold, no blink does nothing", () => {
+test("a blink near the sponge ends in a long flight with all the gold, no blink does nothing", () => {
   for (const early of [.55, .3, .04, null]) {
     const w = new World({ seed: 5 }), r = w.runner;
-    const lens = () => w.items.find(i => i.kind === "lens" && i.z > w.distance);
-    until(w, () => !w.drops && lens() && lens().z - w.distance < .57 * w.speed, true, 90);
-    const { z } = lens(), gold = w.items.filter(i => i.kind === "gold" && i.z > z && i.z < z + 1.8 * w.speed);
+    const sponge = () => w.items.find(i => i.kind === "sponge" && i.z > w.distance);
+    until(w, () => !w.drops && sponge() && sponge().z - w.distance < .57 * w.speed, true, 90);
+    const { z } = sponge(), gold = w.items.filter(i => i.kind === "gold" && i.z > z && i.z < z + 1.8 * w.speed);
     assert.equal(gold.length, 9);
     w.takeEvents();
     if (early !== null) {
@@ -278,9 +384,9 @@ test("a blink near the contact lens ends in a long flight with all the gold, no 
   }
 });
 
-test("a stray jump just before the lens cannot block the intended bounce", () => {
+test("a stray jump just before the sponge cannot block the intended bounce", () => {
   const w = new World({ seed: 5 });
-  until(w, () => w.items.some(i => i.kind === "lens" && i.z - w.distance < .8 * w.speed), true, 30);
+  until(w, () => w.items.some(i => i.kind === "sponge" && i.z - w.distance < .8 * w.speed), true, 90);
   w.takeEvents();
   w.blink(.2);
   w.tick(.44);
@@ -292,19 +398,19 @@ test("a stray jump just before the lens cannot block the intended bounce", () =>
 
 test("with drops the flight still follows the whole arc of gold", () => {
   const w = new World({ seed: 3 });
-  until(w, () => w.drops && w.items.some(i => i.kind === "lens" && i.z - w.distance < .5 * w.speed), true, 40);
+  until(w, () => w.drops && w.items.some(i => i.kind === "sponge" && i.z - w.distance < .5 * w.speed), true, 90);
   const at = w._rows.find(row => row.act === "jump").at;
   w.blink(.2);
   until(w, () => w.runner.grounded);
   assert.ok(Math.abs(w._road - at - 1.5) < .02);
 });
 
-test("a late blink at the lens still flies and lands at the same place, and nobody ducks in the air", () => {
+test("a late blink at the sponge still flies and lands at the same place, and nobody ducks in the air", () => {
   const landing = late => {
     const w = new World({ seed: 5 }), r = w.runner;
-    const lens = () => w.items.find(i => i.kind === "lens" && i.z > w.distance);
-    until(w, () => !w.drops && lens() && lens().z - w.distance < .1 * w.speed, true, 90);
-    const { z } = lens();
+    const sponge = () => w.items.find(i => i.kind === "sponge" && i.z > w.distance);
+    until(w, () => !w.drops && sponge() && sponge().z - w.distance < .1 * w.speed, true, 90);
+    const { z } = sponge();
     until(w, () => w.distance - z >= late * w.speed);
     w._wand = w.distance + 30;  // as if a wand in another lane were still ahead
     w.blink(.2);
@@ -317,7 +423,7 @@ test("a late blink at the lens still flies and lands at the same place, and nobo
   assert.ok(Math.abs(landing(.2) - 1.5) < .04);
 });
 
-test("fingers come after 45 seconds and stab once, long before the runner is there", () => {
+test("fingers come after the first door and stab once, long before the runner is there", () => {
   let stabs = 0;
   for (let seed = 1; seed <= 10; seed++) {
     const w = new World({ seed }), seen = new Set();
@@ -325,11 +431,11 @@ test("fingers come after 45 seconds and stab once, long before the runner is the
       for (const e of w.takeEvents()) {
         if (e.type !== "stab") continue;
         const item = w.items.find(i => i.id === e.id);
-        assert.ok(w.time > 40 && !seen.has(e.id) && item.lane === e.lane);
+        assert.ok(item.place > 0 && !seen.has(e.id) && item.lane === e.lane);
         assert.ok((item.z - w.distance) / w.speed > 1.1);
         seen.add(e.id); stabs++;
       }
-      return w.time >= 100;
+      return w.phase === "home";
     }, true, 101);
     assert.equal(w.lives, 3);
   }
@@ -363,6 +469,44 @@ test("corners: a look turns, a late look saves, no look crashes and the runner t
   }
 });
 
+test("every third sharp turn gives ten carrots and fills the meter", () => {
+  const w = new World({ seed: 2 });
+  const turns = [...w.items, ...w._ahead].filter(i => i.kind === "turn");
+  for (const [index, turn] of turns.entries()) {
+    until(w, () => w.distance + .04 * w.speed >= turn.z, true, 40);
+    w.takeEvents();
+    const carrots = w.carrots, meter = w.meter;
+    until(w, () => turn.passed);
+    const events = w.takeEvents();
+    const expected = { type: "turn", z: turn.z, lane: turn.lane };
+    if ((index + 1) % 3 === 0) expected.bonus = 10;
+    assert.deepEqual(events.filter(e => e.type === "turn"), [expected]);
+    assert.equal(w.carrots - carrots, expected.bonus || 0);
+    assert.equal(w.meter - meter, expected.bonus || 0);
+  }
+});
+
+test("a late look, a save, a crash or spending sunglasses breaks the turn streak", () => {
+  for (const mode of ["late", "saved", "crash", "shield"]) {
+    const w = new World({ seed: 2 });
+    const second = [...w.items, ...w._ahead].filter(i => i.kind === "turn")[1];
+    until(w, () => w.distance + .8 * w.speed >= second.z, true, 42);
+    if (mode === "late") {
+      until(w, () => w.distance > second.z);
+      w.steer(second.lane);
+    } else {
+      w.runner.shield = mode === "shield";
+      until(w, () => w.phase === "close");
+      if (mode === "saved") w.steer(second.lane, .25);
+    }
+    until(w, () => second.passed);
+    until(w, () => w.phase === "home", true, 65);
+    const events = w.takeEvents();
+    if (mode !== "late") assert.ok(events.some(e => e.type === mode));
+    assert.deepEqual(events.filter(e => e.type === "turn").map(e => e.bonus || 0), [0, 0, 0, 0]);
+  }
+});
+
 test("a forgiven corner stays turned even if the eyes return in the same frame", () => {
   const w = new World({ seed: 2 });
   const turn = () => w.items.find(i => i.kind === "turn" && !i.passed);
@@ -380,7 +524,7 @@ test("a forgiven corner stays turned even if the eyes return in the same frame",
 test("lessons wait for success, forgive late blinks, and finish on open road", () => {
   const w = new World({ lessons: true });
   assert.equal(w.lesson, "left");
-  assert.ok(w.items.every(i => i.kind === "carrot" && i.lane === -1 && i.z > 20));
+  assert.ok(w.items.every(i => i.place === 0 && i.kind === "carrot" && i.lane === -1 && i.z > 20));
   w.tick(6);
   assert.equal(w.lesson, "left");
   assert.equal(w.takeEvents().filter(e => e.type === "lesson").length, 1);
@@ -406,16 +550,18 @@ test("lessons wait for success, forgive late blinks, and finish on open road", (
   assert.equal(w.lesson, "duck");
   assert.equal(w.lives, 3);
   until(w, () => w.lesson === "done", true);
-  w.tick(60);
+  w.tick(100);
+  assert.equal(w.progress, 0);
+  assert.equal(w.place, 0);
   assert.equal(w.items.length, 0);
   assert.equal(w.plan(), null);
   assert.equal(w.phase, "run");
   assert.equal(w.lives, 3);
 });
 
-test("speed, stages, drops, signs and the renderer's moving window", () => {
+test("speed, places, drops and the renderer's moving window", () => {
   const w = new World({ seed: 6 });
-  const stages = [], drops = [], signs = new Set(), charts = new Set();
+  const places = [], drops = [], charts = new Set();
   let speed = w.speed, bonus = false, full = false;
   assert.equal(speed, 9);
   until(w, () => {
@@ -423,7 +569,10 @@ test("speed, stages, drops, signs and the renderer's moving window", () => {
     assert.ok(normal >= speed - 1e-8 && normal <= 17 + 1e-8);
     speed = normal;
     for (const e of w.takeEvents()) {
-      if (e.type === "stage") stages.push([w.stage, w.time]);
+      if (e.type === "place") {
+        assert.equal(w._road, 30 * e.n);
+        places.push([w.place, e.n]);
+      }
       if (e.type === "pick" && e.kind === "drops") drops.push(w.time);
     }
     const remaining = Math.max(0, (drops.at(-1) ?? -6) + 6 - w.time);
@@ -446,22 +595,34 @@ test("speed, stages, drops, signs and the renderer's moving window", () => {
             full = true;
           }
         }
-        if (item.kind === "decoy") {
-          assert.ok(w.time >= 40);
-          const route = w.items.find(i => i.z === z && i.kind !== "decoy");
-          assert.ok(route && route.lane !== item.lane);
-          assert.equal(item.x, 5.2 * item.lane);
-          signs.add(item.id);
-        }
+        assert.notEqual(item.kind, "decoy");
       }
     }
-    return w.time === 120;
+    return w.phase === "home";
   }, true, 121);
   assert.equal(speed, 17);
-  assert.deepEqual(stages, [[2, 20], [3, 40], [4, 60], [5, 80], [6, 100], [7, 120]]);
+  assert.deepEqual(places, [[1, 1], [2, 2]]);
   assert.equal(drops.length, 3);
-  drops.forEach((t, i) => assert.ok(Math.abs(t - 35 * (i + 1)) < 7));
-  assert.ok(signs.size >= 4 && bonus && full && charts.has(1.2) && charts.has(10));
+  drops.forEach((t, i) => assert.ok(Math.abs(t - [24.3, 45.9, 76.8][i]) < .1));
+  assert.ok(bonus && full && charts.has(1.2) && charts.has(10));
+});
+
+test("from the second day on, signs at the optician's point away from the safe lane", () => {
+  const signs = new Set();
+  for (let seed = 1; seed <= 20; seed++) {
+    const w = new World({ seed, day: 2 + seed % 3 });
+    until(w, () => {
+      for (const item of w.items) if (item.kind === "decoy") {
+        const route = w.items.find(i => i.z === item.z && i.kind !== "decoy");
+        assert.ok(route && route.lane !== item.lane);
+        assert.equal(item.x, 5.2 * item.lane);
+        assert.equal(item.place, 0);
+        signs.add(seed + " " + item.id);
+      }
+      return w.phase === "home";
+    }, true, 121);
+  }
+  assert.ok(signs.size >= 20);
 });
 
 test("looking into another blocked lane cannot rescue a miss, a late blink can", () => {
@@ -483,7 +644,7 @@ test("looking into another blocked lane cannot rescue a miss, a late blink can",
 });
 
 test("at top speed a timely blink can arrive after the wand has gone by", () => {
-  const w = new World({ seed: 1 });
+  const w = new World({ seed: 3 });
   until(w, () => w.speed === 17 && w.plan()?.act === "duck" && w.plan().in < .2, true, 100);
   until(w, () => w.phase === "close");
   const wand = w._hit;
@@ -536,16 +697,12 @@ test("a stray blink anywhere around the onion never blocks a deliberate jump", (
 });
 
 test("staring gates, gold, bonus and a blink detected across the start line", () => {
-  const w = new World();
-  assert.equal(w.stare, null);
-  assert.equal(w.stage, 1);
-  let last = 0;
   for (const mode of ["hold", "early", "break"]) {
-    until(w, () => w.stare !== null, true, 46);
+    const w = new World();
+    assert.equal(w.stare, null);
+    until(w, () => w.stare !== null, true, 25);
     const start = w.time;
-    if (last) assert.ok(start - last >= 35 && start - last <= 45);
-    else assert.ok(Math.abs(start - 28) < 1);
-    last = start;
+    assert.ok(Math.abs(start - 20) < .01);
     assert.equal(w.stare, 3.2);
     const [a, b] = w.items.filter(i => i.kind === "gate");
     assert.deepEqual([a.variant, b.variant, a.lane, b.lane], [0, 1, 0, 0]);
@@ -596,28 +753,20 @@ test("recovery leaves readable hazards alone and clears all lanes for 2.5 second
 test("varied openings, independent turns and no phrase in the previous four", () => {
   const seen = new Set();
   for (let seed = 1; seed <= 50; seed++) {
-    const w = new World({ seed });
+    const w = new Course({ seed });
     const recent = [], sides = [], opening = new Set();
-    let previous;
-    for (let i = 0; i < 120 * 60; i++) {
-      const phrase = w._recent[0];
-      if (phrase !== previous) {
-        assert.ok(!recent.includes(phrase));
-        seen.add(phrase);
-        recent.unshift(phrase);
-        if (recent.length > 4) recent.pop();
-        previous = phrase;
+    for (const phrase of w.phrases) {
+      assert.ok(!recent.includes(phrase));
+      seen.add(phrase);
+      recent.unshift(phrase);
+      if (recent.length > 4) recent.pop();
+    }
+    for (const p of w._rows) {
+      if (p.at < 20 && p.lane) opening.add(p.lane);
+      if (p.act === "steer" && p.lane) {
+        assert.ok(sides.at(-1) !== p.lane || sides.at(-2) !== p.lane);
+        sides.push(p.lane);
       }
-      const p = w.plan();
-      if (p && p.in < 1 / 60) {
-        if (p.act === "steer" && p.lane) {
-          assert.ok(sides.at(-1) !== p.lane || sides.at(-2) !== p.lane);
-          sides.push(p.lane);
-          if (w.time < 20) opening.add(p.lane);
-        }
-        send(w, p);
-      }
-      w.tick(1 / 60);
     }
     assert.equal(opening.size, 2);
   }
@@ -626,7 +775,7 @@ test("varied openings, independent turns and no phrase in the previous four", ()
 
 test("either fork is safe and the suggested line pays more", () => {
   function takeFork(other) {
-    const w = new World({ seed: 1 });
+    const w = new World({ seed: 3 });
     until(w, () => w.items.some(i => i.kind === "carrot" && i.lane &&
       w.items.some(j => j.lane === -i.lane && j.z === i.z && j.kind === "carrot")), true, 120);
     const fork = w.items.find(i => i.kind === "carrot" && i.lane &&
@@ -654,15 +803,19 @@ const levels = [
 class Course extends World {
   _row(...args) {
     const first = this._ahead.length;
+    this.phrases ||= [];
+    const phrase = this._recent[0];
+    if (phrase && this.phrases.at(-1) !== phrase) this.phrases.push(phrase);
     super._row(...args);
     for (let i = first; i < this._ahead.length; i++) {
-      this._ahead[i].phrase = this._recent[0];
+      this._ahead[i].phrase = args[0].corner ? "corner" : phrase;
     }
   }
 }
 
-function playRun(seed, level, crashes) {
-  const w = new Course({ seed });
+function playRun(seed, level, crashes, day, uses) {
+  const w = new Course({ seed, day });
+  for (const phrase of w.phrases) uses.set(phrase, (uses.get(phrase) || 0) + 1);
   let state = Math.imul(seed, 0x85ebca6b);
   function random() {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
@@ -670,7 +823,7 @@ function playRun(seed, level, crashes) {
   }
   const blinkDelay = () => .19 + .08 * random();
   let stray = 3 + 3 * random(), age = blinkDelay(), pending, attempted, back;
-  while (w.phase !== "over" && w.time < 1200) {
+  while (w.phase !== "over" && w.phase !== "home" && w.time < 110) {
     const t = w.time;
     if (t >= stray + age) {
       w.blink(age);
@@ -719,31 +872,32 @@ function playRun(seed, level, crashes) {
       crashes.push({ kind: hit.kind, phrase: hit.phrase, fatal: !e.lives });
     }
   }
-  assert.equal(w.phase, "over");
-  return w.time;
+  assert.ok(w.phase === "over" || w.phase === "home");
+  return w.phase === "home";
 }
 
 test("200 seeds with missed movements, early returns and natural blinks", () => {
   const phrases = new Set();
-  for (const level of levels) {
-    const crashes = [];
-    const times = Array.from({ length: 200 }, (_, i) => playRun(i + 1, level, crashes));
-    times.sort((a, b) => a - b);
-    const median = (times[99] + times[100]) / 2;
+  for (const [day, level, low, high] of [
+    [1, levels[0], 25, 50], [1, levels[1], 60, 88], [1, levels[2], 95, 100], [3, levels[1], 25, 65]
+  ]) {
+    const crashes = [], uses = new Map();
+    let wins = 0;
+    for (let seed = 1; seed <= 200; seed++) if (playRun(seed, level, crashes, day, uses)) wins++;
     const deaths = crashes.filter(c => c.fatal);
-    const [charts, fingers, onions, wands, corners] = ["chart", "finger", "onion", "mascara", "wall"].map(k => deaths.filter(c => c.kind === k).length);
     const counts = new Map();
-    for (const { phrase } of crashes) {
+    for (const { kind, phrase } of crashes) {
+      assert.ok(["chart", "finger", "onion", "mascara", "wall"].includes(kind));
+      if (phrase === "corner") continue;
       phrases.add(phrase);
       counts.set(phrase, (counts.get(phrase) || 0) + 1);
     }
-    const worst = Math.max(...counts.values());
-    console.log(level.name, { median: median.toFixed(1), charts, fingers, onions, wands, corners, worst });
-    const [low, high] = { beginner: [40, 110], casual: [100, 230], good: [180, 400] }[level.name];
-    assert.ok(median > low && median < high);
-    assert.equal(charts + fingers + onions + wands + corners, 200);
-    assert.ok(crashes.length >= 600);
-    assert.ok(worst <= 3 * crashes.length / phrases.size);
+    console.log(level.name, { day, percent: wins / 2, crashes: crashes.length });
+    assert.equal(deaths.length + wins, 200);
+    assert.ok(wins / 2 >= low && wins / 2 <= high);
+    // Shorter phrases fit more often between doors and corners.
+    const rate = crashes.length / [...uses.values()].reduce((a, b) => a + b, 0);
+    for (const [phrase, count] of counts) assert.ok(count <= 3 * rate * uses.get(phrase) + 3);
   }
   assert.ok(phrases.size >= 24);
 });

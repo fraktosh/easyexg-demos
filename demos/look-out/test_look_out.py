@@ -109,15 +109,30 @@ def test_lessons_then_a_run(play):
     assert page.evaluate("localStorage.getItem('look-out-learned')") == "1"
 
 
-def test_simulated_eyes_can_play(play):
-    """The level is fair: a player with the detector's delays gets far without losing a life."""
+def test_simulated_eyes_run_home_to_bed(play):
+    """The level is fair: a player with the detector's delays gets through the whole day without losing a life."""
     page, source = play(auto=1)
     run(page, source)
+    page.evaluate("() => { window.places = []; const t = tell; tell = e => { if (e.type === 'place') places.push(e.n); t(e); }; }")
     page.wait_for_function("world.time > 45 || world.lives < 3 || mode !== 'run'", timeout=90000)
-    assert page.evaluate("[world.lives, mode]") == [3, "run"]
-    assert page.evaluate("world.carrots") > 20
+    assert page.evaluate("[world.lives, mode, world.place]") == [3, "run", 1]
     assert page.evaluate("stage.bend !== null")  # took at least one corner
     assert page.evaluate("Number($('meter').firstElementChild.style.getPropertyValue('--full')) === world.meter / world.full")
+    page.wait_for_function("world.lives < 3 || mode !== 'run'", timeout=90000)
+    assert page.evaluate("[world.lives, mode, places.join()]") == [3, "home", "1,2"]
+    assert page.evaluate("world.carrots") > 60
+    assert page.get_attribute("#one", "aria-label") == "HOME" and page.inner_text("#tag") == "Blink twice for day 2"
+    metres = page.evaluate("metres()")
+    page.wait_for_function("mode === 'run' && day === 2 && world.day === 2 && world.distance > 1")
+    assert page.evaluate("metres()") > metres  # the score goes on
+
+
+def test_everything_to_run_into_has_a_name(play):
+    page, _ = play()
+    missing = page.evaluate("""() => { const missing = new Set(); for (let seed = 1; seed < 30; seed++) { const w = new LookOutWorld({ seed, day: 1 + seed % 3 });
+      while (w.phase === "run") { const p = w.plan(); if (p && p.in < .02) p.act === "steer" ? w.steer(p.lane) : w.blink(); w.tick(1 / 60); w.takeEvents();
+        for (const i of w.items) if (i.length && !(NAMES[i.kind]?.[i.place] || NAMES[i.kind]?.length === 1)) missing.add(i.kind + " " + i.place); } } return [...missing]; }""")
+    assert missing == []
 
 
 def test_swapped_electrodes_are_found(play):
@@ -136,9 +151,9 @@ def test_the_end_and_again(play):
     run(page, source)
     page.wait_for_function("mode === 'over'", timeout=60000)  # nobody steers
     assert page.get_attribute("#one", "aria-label") == str(page.evaluate("Math.floor(world.distance)"))
-    assert "metres" in page.inner_text("#three") and ("ran into" in page.inner_text("#four") or "got you" in page.inner_text("#four"))
+    assert "Caught at the optician" in page.inner_text("#three") and ("ran into" in page.inner_text("#four") or "got you" in page.inner_text("#four"))
     assert page.evaluate("Number(localStorage.getItem('look-out-best')) === Math.floor(world.distance)")
-    page.wait_for_function("since > 1.1")
+    page.wait_for_function("since > 2.1")
     blink_twice(source)
     page.wait_for_function("mode === 'run' && world.lives === 3")
 
@@ -147,8 +162,8 @@ def test_new_things_are_explained_twice(play):
     page, source = play()
     run(page, source)
     texts = page.evaluate("""() => { const texts = []; for (let i = 0; i < 3; i++) {
-      world._item("lens", 0, world.distance + 5); world._fill(); hint = 0; say(""); drawHint(); texts.push(document.getElementById("say").textContent);
-      world.items = world.items.filter(i => i.kind !== "lens"); } return texts; }""")
+      world._item("sponge", 0, world.distance + 5); world._fill(); hint = 0; say(""); drawHint(); const pill = document.getElementById("say"); texts.push(pill.classList.contains("gone") ? "" : pill.textContent);
+      world.items = world.items.filter(i => i.kind !== "sponge"); } return texts; }""")
     assert texts == ["Blink to bounce", "Blink to bounce", ""]
 
 
@@ -214,8 +229,6 @@ def test_nothing_overflows(play, width, height):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight")
     tag = page.locator("#tag").bounding_box()
     assert tag["y"] + tag["height"] < page.locator("main").bounding_box()["height"]
-    # In one go, because the next frame writes the real score again.
-    lives, score, meter = page.evaluate("""() => { begin(false); world.distance = 2468; drawHud();
+    lives, way, meter = page.evaluate("""() => { begin(false); drawHud();
       return [...document.getElementById("hud").children].map(node => { const { left, right } = node.getBoundingClientRect(); return [left, right]; }); }""")
-    assert 0 <= lives[0] and lives[1] < score[0] and score[1] < meter[0] and meter[1] <= width
-    assert score[1] - score[0] > 120  # four digits
+    assert 0 <= lives[0] and lives[1] < way[0] and way[1] < meter[0] and meter[1] <= width

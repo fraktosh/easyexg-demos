@@ -12,6 +12,7 @@
 </head>
 <body>
 <canvas></canvas>
+<script src="props.js"></script>
 <script src="stage.js"></script>
 <script>
 "use strict";
@@ -31,8 +32,8 @@ const runner = {
 };
 const world = {
   time: read("t", 3), speed: read("speed", 12), distance: 0, runner, items: [],
-  stage: read("stage", 1), stare: null, slow: 1, drops: read("drops"),
-  phase: scene === "over" ? "over" : query.get("phase") || "run", lives: read("lives", 3), lesson: null,
+  place: read("place"), day: 1, progress: 0, stare: null, slow: 1, drops: read("drops"),
+  phase: scene === "over" || scene === "home" ? scene : query.get("phase") || "run", lives: read("lives", 3), lesson: null,
 };
 const start = world.time * world.speed;
 const layout = [
@@ -60,11 +61,11 @@ if (corner) {
   for (let i = 0; i <= 4; i++) layout.push(["carrot", 0, read("at", 8) + 14 + i * 1.6, .82]);
   layout.push(["turn", corner, read("at", 8)], ["chart", -1, read("at", 8) + 34, 0, 1.2], ["chart", 1, read("at", 8) + 34, 0, 1.2], ["chart", -corner, -7, 0, 1.2]);
 }
-// ?lens=6 shows a contact lens 6 m ahead. Add &y=3 for the flight.
-if (query.has("lens")) {
+// ?sponge=6 shows a sponge 6 m ahead. Add &y=3 for the flight.
+if (query.has("sponge")) {
   layout.length = 0;
-  layout.push(["lens", 0, read("lens")]);
-  for (let i = 1; i <= 9; i++) layout.push(["gold", 0, read("lens") + i * 1.8, .82 + 16.8 * i / 10 * (1 - i / 10)]);
+  layout.push(["sponge", 0, read("sponge")]);
+  for (let i = 1; i <= 9; i++) layout.push(["gold", 0, read("sponge") + i * 1.8, .82 + 16.8 * i / 10 * (1 - i / 10)]);
 }
 // ?poke=14 shows three fingers: 14 m ahead, and further away.
 if (query.has("poke")) {
@@ -72,13 +73,19 @@ if (query.has("poke")) {
   const at = read("poke");
   layout.push(["finger", 0, at, 0, 1.2, 1], ["finger", 1, at, 0, 1.2, 2], ["finger", -1, at + 17, 0, 1.2, 3], ["chart", 1, at + 34, 0, 1.2], ["finger", 0, at + 34, 0, 1.2, 4]);
 }
+// ?door=20 shows the door to the next place 20 m ahead, ?bed=20 the bed.
+if (query.has("bed")) { layout.length = 0; layout.push(["bed", 0, read("bed")]); for (let i = 1; i < 12; i++) layout.push(["carrot", 0, i * 1.5, .82]); }
+// ?row=8 shows a block, a hurdle and a beam side by side, and a long row behind them.
+if (query.has("row")) { layout.length = 0; const at = read("row"); layout.push(["chart", -1, at, 0, 1.2], ["onion", 0, at, 0, .9], ["mascara", 1, at, 1.05, .6], ["chart", 1, at + 12, 0, 10], ["chart", -1, at + 24, 0, 1.2], ["onion", 0, at + 24, 0, .9]); }
+if (query.has("door")) layout.push(["door", 0, read("door"), 0, 0, world.place + 1]);
 layout.sort((a, b) => a[2] - b[2]);
 const period = Math.max(65, world.speed * 6);
 for (let repeat = 0; repeat < 2; repeat++) {
   for (const [kind, lane, offset, y, length = 0, variant] of layout) {
     const id = world.items.length + 1;
     const x = lane * (kind === "decoy" ? 5.2 : 2.4);
-    world.items.push({ id, kind, lane, x, y, z: start + offset + repeat * period,
+    const door = query.has("door") && offset > read("door");
+    world.items.push({ id, kind, place: world.place + door, lane, x, y, z: start + offset + repeat * period,
       length, taken: false, passed: false, variant: variant ?? ((id - 2) & 7) });
   }
 }
@@ -128,8 +135,8 @@ if (query.has("swing")) {
   draw(read("swing"));
 }
 if (event) {
-  if (event === "stage") world.stage = read("to", world.stage + 1);
-  stage.event({ type: event, x: runner.x, y: .82, z: world.distance });
+  if (event === "place") world.place = read("to", world.place + 1);
+  stage.event({ type: event, n: world.place, x: runner.x, y: .82, z: world.distance });
 }
 if (event || stare === "broken" || stare === "held") draw(read("age", .14));
 if (query.has("chase")) { stage.chase = read("chase"); stage.chaser = runner.x; stage.clock = read("clock"); draw(0); }

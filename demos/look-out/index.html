@@ -22,7 +22,7 @@
   /* The chart is a roller blind. It comes down with news and goes up when there is something to do. */
   #chart { position: absolute; left: 50%; top: 0; width: min(620px, 92vw); translate: -50% 0; transition: translate .7s cubic-bezier(.3, 1.25, .5, 1); text-align: center; }
   #chart.up { translate: -50% calc(-100% - 20px); transition: translate .45s cubic-bezier(.6, -.2, .8, .4); visibility: hidden; transition-property: translate, visibility; }
-  #sheet { background: var(--paper); border: 4px solid var(--ink); border-top: 0; padding: clamp(22px, 5vh, 46px) 24px clamp(16px, 3vh, 26px); }
+  #sheet { background: var(--paper); border: solid var(--ink); border-width: 0 4px; padding: clamp(22px, 5vh, 46px) 24px clamp(16px, 3vh, 26px); }
   #bar { height: 16px; margin: 0 -12px; background: var(--red); border: 4px solid var(--ink); border-radius: 99px; }
   #tag { display: inline-block; position: relative; margin-top: 26px; padding: 11px 24px 13px; background: var(--ink); color: var(--paper); border-radius: 99px; font-size: clamp(19px, 2vw, 25px); font-weight: 800; letter-spacing: -.01em; }
   #tag::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 26px; border-left: 4px solid var(--ink); translate: -50% 0; }
@@ -32,32 +32,38 @@
   #three { font-size: clamp(20px, 2.3vw, 29px); margin-top: 2.2vh; } #four { font-size: clamp(16px, 1.55vw, 20px); margin-top: .5vh; } #five { font-size: 14px; margin-top: .8vh; }
 
   #optician { position: absolute; left: 3vw; bottom: 0; height: min(62vh, 44vw); transition: translate .6s cubic-bezier(.3, .9, .3, 1); }
-  .play #optician { translate: -130% 0; }
+  .play #optician, .asleep #optician { translate: -130% 0; }
 
   /* Everything worth reading is on the middle line, because a look to the side steers. */
   #hud { position: absolute; inset: 2.2vh 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(9px, 1.3vw, 18px); transition: opacity .3s; } body:not(.play) #hud { opacity: 0; }
-  /* A paper edge keeps the score readable in front of anything. */
-  #metres { --u: clamp(6px, min(1.5vh, 1.7vw), 11px); gap: calc(.9 * var(--u)); } #metres svg { overflow: visible; } #metres .edge { stroke: var(--paper); stroke-width: 2.1; stroke-linejoin: round; }
   #hud .row { width: fit-content; height: 36px; gap: 7px; padding: 0 12px 0 9px; border-radius: 99px; background: var(--ink); }
   #lives { justify-self: end; } #hud #lives { gap: 4px; padding: 0 8px; } #lives svg { width: 25px; height: 25px; fill: none; stroke: var(--paper); stroke-width: .6; stroke-linecap: round; overflow: visible; }
   #hud .carrot { width: 20px; height: 24px; }
+  /* The way home: three places, and the bed at the end. */
+  #way { position: relative; width: clamp(128px, 27vw, 340px); height: 36px; padding: 0 44px 0 14px; border-radius: 99px; background: var(--ink); box-sizing: border-box; }
+  #way ol { display: flex; gap: 4px; height: 100%; align-items: center; margin: 0; padding: 0; list-style: none; }
+  #way li { flex: 1; height: 11px; border-radius: 3px; background: linear-gradient(to right, var(--c) calc(100% * var(--done, 0)), #453a66 0); } #way li:first-child { border-radius: 99px 3px 3px 99px; } #way li:last-child { border-radius: 3px 99px 99px 3px; }
+  #way .bed { position: absolute; right: 10px; top: 7px; width: 30px; height: 22px; }
+  #me { position: absolute; left: 14px; right: 44px; top: 50%; } #me i { position: absolute; left: calc(100% * var(--home, 0)); width: 23px; height: 23px; translate: -50% -50%; border-radius: 99px; border: 3px solid var(--ink); background: radial-gradient(circle, var(--ink) 0 2.5px, #17a39a 3px 5.5px, var(--paper) 6px); }
   /* Enough carrots mend an eye. */
   #meter { width: clamp(52px, 8vw, 92px); height: 13px; padding: 3px; border-radius: 99px; background: #453a66; } #meter i { display: block; height: 100%; min-width: 7px; width: calc(100% * var(--full, 0)); border-radius: 99px; background: var(--carrot); transition: width .12s; }
-  #say { position: absolute; left: 50%; top: calc(2.2vh + 62px); translate: -50% 0; width: max-content; max-width: 92vw; padding: .26em .72em .32em; border-radius: 99px; background: var(--ink); color: var(--paper); text-align: center; font-size: clamp(23px, 3.1vw, 40px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; pointer-events: none; }
+  #say { position: absolute; left: 50%; top: calc(2.2vh + 48px); translate: -50% 0; width: max-content; max-width: 92vw; padding: .26em .72em .32em; border-radius: 99px; background: var(--ink); color: var(--paper); text-align: center; font-size: clamp(23px, 3.1vw, 40px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; pointer-events: none; }
   #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
   #say.gone { opacity: 0; transition: opacity .35s; }
-  #timer { position: absolute; left: 50%; top: calc(2.2vh + 70px + 1.68 * clamp(23px, 3.1vw, 40px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
+  #timer { position: absolute; left: 50%; top: calc(2.2vh + 57px + 1.68 * clamp(23px, 3.1vw, 40px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
   #timer i { display: block; height: 100%; margin: auto; border-radius: 99px; background: #ffd23c; width: calc(100% * var(--left, 1)); }
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
   @media (max-width: 1080px) { #optician { display: none; } }
-  @media (max-height: 560px) { #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
+  @media (max-width: 480px) { #five { display: none; } }
+  @media (max-height: 560px) { #chart { width: min(440px, 92vw); } #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
 </style>
 </head>
 <body>
 <main>
   <canvas id="stage" aria-hidden="true"></canvas>
   <svg id="optician" aria-hidden="true"></svg>
-  <div id="hud"><span id="lives" class="row" role="img"></span><div id="metres" class="letters" role="img"></div>
+  <div id="hud"><span id="lives" class="row" role="img"></span><div id="way" role="img"><ol><li style="--c:#b3a1f7"></li><li style="--c:#ff9e8f"></li><li style="--c:#7f92f0"></li></ol><div id="me"><i></i></div>
+      <svg class="bed" viewBox="0 0 30 22" aria-hidden="true"><path d="M2 2V20M2 15H28V20" fill="none" stroke="#fffdf8" stroke-width="3" stroke-linecap="round"/><rect x="3.5" y="8" width="8" height="5.5" rx="2.5" fill="#fffdf8"/><path d="M12 14V11Q12 7.5 16 7.5H24Q28 7.5 28 11.5V14Z" fill="#ff7a1a"/></svg></div>
     <div class="row"><svg class="carrot" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 7Q8 1 4 1M10 7Q10 2 11 0M10 7Q13 2 17 2" fill="none" stroke="#1f9d63" stroke-width="3" stroke-linecap="round"/><path d="M4 8Q10 4 16 8 15 17 10 23 5 17 4 8Z" fill="#ff7a1a" stroke="#1c1433" stroke-width="2"/></svg><span id="meter" role="img"><i></i></span></div></div>
   <div id="say" class="gone" aria-live="polite"></div>
   <div id="timer" aria-hidden="true"><i></i></div>
@@ -72,30 +78,36 @@
 <script src="../shared/peeps.js"></script>
 <script src="eyes.js"></script>
 <script src="world.js"></script>
+<script src="props.js"></script>
 <script src="stage.js"></script>
 <script src="sound.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const GLYPHS = { L: "M.5 0V4.5H5", K: "M.5 0V5M5.1-.4L.6 3.5M2 2.1L4.9 5.5", U: "M.5 0V2.6A2 1.9 0 0 0 4.5 2.6V0", T: "M0 .5H5M2.5 0V5",
+const GLYPHS = { o: "M.5 1.9A2 1.9 0 0 0 4.5 1.9M1 3.2L.4 4.1M2.5 3.8V4.9M4 3.2L4.6 4.1", H: "M.5 0V5M4.5 0V5M.5 2.5H4.5", M: "M.5 5V.3L2.5 3 4.5 .3V5", E: "M5 .5H.5V4.5H5M.5 2.5H4.4", L: "M.5 0V4.5H5", K: "M.5 0V5M5.1-.4L.6 3.5M2 2.1L4.9 5.5", U: "M.5 0V2.6A2 1.9 0 0 0 4.5 2.6V0", T: "M0 .5H5M2.5 0V5",
   0: "M2.5.5A2 2 0 1 0 2.5 4.5 2 2 0 1 0 2.5.5Z", 1: "M.4 1.7L2.5.3V5", 2: "M.5 1.9C.5.1 4.5 0 4.5 1.7 4.5 3 1.2 3.2.7 4.5H5", 3: "M.3.5H3.9L2.1 2.1C4.9 2 4.9 4.5 2.4 4.5 1.4 4.5.8 4.2.2 3.6",
   4: "M3.6 5V0M3.5-.2L.6 3.5H5", 5: "M4.6.5H1.1V2.4C2.8 1.6 4.5 2 4.5 3.1 4.5 4.8 1.6 4.9.3 3.8", 6: "M4.4.3C1.6.4.5 1.9.5 3.1M2.5 1.9A2 1.3 0 1 0 2.5 4.5 2 1.3 0 1 0 2.5 1.9Z",
   7: "M0 .5H4.3L1.7 5.2", 8: "M2.5.5A1.6.9 0 1 0 2.5 2.3 1.6.9 0 1 0 2.5.5ZM2.5 2.3A2 1.1 0 1 0 2.5 4.5 2 1.1 0 1 0 2.5 2.3Z", 9: "M.6 4.7C3.4 4.6 4.5 3.1 4.5 1.9M2.5 3.1A2 1.3 0 1 0 2.5.5 2 1.3 0 1 0 2.5 3.1Z" };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SEED = Exg.option("seed", 0, 0, 1e9), AUTO = Exg.query.get("auto") === "1";
 
-/** Writes text in chart letters. Every O is an eye. A sticker has a paper edge. */
-function write(node, text, sticker) {
+/** Writes text in chart letters. Every O is an eye, and a small o is a closed one. */
+function write(node, text) {
   if (node.dataset.text === text) return;
   node.dataset.text = text;
-  node.setAttribute("aria-label", text);
+  node.setAttribute("aria-label", text.toUpperCase());
   node.innerHTML = [...text].map(c => c === "O" ? `<svg class="eye" viewBox="0 0 5 5" aria-hidden="true"><path d="${GLYPHS[0]}"/><circle cx="2.5" cy="2.5" r=".85"/></svg>`
-    : `<svg viewBox="0 0 ${c === "1" ? 3 : 5} 5" aria-hidden="true">${sticker ? `<path class="edge" d="${GLYPHS[c]}"/>` : ""}<path d="${GLYPHS[c]}"/></svg>`).join("");
+    : `<svg viewBox="0 0 ${c === "1" ? 3 : 5} 5" aria-hidden="true"><path d="${GLYPHS[c]}"/></svg>`).join("");
 }
 
 const optician = Peeps.into($("optician"), { body: "BlazerBlackTee", hair: "Bun", face: "Smile", accessory: "GlassRoundThick", skin: "#8f5838", shirt: "#fffdf8", ink: "#1c1433", white: "#fffdf8" }, "-10 -70 900 1180");
 
-let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Math.max(0, parseInt(localStorage.getItem("look-out-best")) || 0), crashes = {}, stareFor = 1, beaten = false;
+// Some browsers forbid storage for a page that is opened as a file.
+function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function keep(key, value) { try { localStorage.setItem(key, value); } catch {} }
+
+let stage, world, eyes = null, scene = "front", mode = "wait", since = 0, best = Math.max(0, parseInt(read("look-out-best")) || 0), crashes = {}, stareFor = 1, beaten = false, near = false;
+let day = 1, before = 0, eaten = 0;  // metres and carrots of the days before
 let lid = 0, blinkAt = -1, checked = false, wrong = 0, looked = null, swapping = false, flip = Exg.query.get("flip") === "1", sayTimer;
 const sound = new LookOutSound();
 try { stage = new LookOutStage($("stage"), { reduced }); } catch { chart("", "", "This browser cannot draw the game", "It needs WebGL 2.", "", "Try a current Chrome, Firefox or Safari"); }
@@ -120,21 +132,24 @@ function say(text, seconds) {
 /** Nothing may hide the words "Don't blink!". */
 const cheer = (text, seconds) => { if (world.stare === null) say(text, seconds); };
 
-const fresh = lessons => new LookOutWorld({ seed: SEED || 1 + Math.floor(Math.random() * 1e9), lessons });
-const learned = () => localStorage.getItem("look-out-learned") === "1";
+const fresh = lessons => new LookOutWorld({ seed: SEED ? SEED + day - 1 : 1 + Math.floor(Math.random() * 1e9), lessons, day });
+const learned = () => read("look-out-learned") === "1";
+const metres = () => before + Math.floor(world.distance);
 
-function enter(name) { mode = name; since = 0; document.body.classList.toggle("play", name === "run" || name === "learn"); }
+function enter(name) { mode = name; since = 0; document.body.classList.toggle("play", name === "run" || name === "learn"); document.body.classList.toggle("asleep", name === "home"); }
 
 function welcome() {
   enter("start");
+  day = 1; before = eaten = 0;
   scene = "front"; world = fresh(true); say(""); optician.face("Smile");
   checked = swapping = false; wrong = 0; looked = null;
-  chart("LOOK", "OUT", "You run where you look", "Blink to dodge", "", "Look left");
+  chart("LOOK", "OUT", "You are an eye. Run home to bed before the contact lens gets you!", "You run where you look. Blink to dodge.",
+    control ? "No electrodes? The arrow keys and the space bar move the simulated eyes." : "Keep your head still and move only your eyes.", "Look left");
 }
 
 /** Before the first run: a look to the left shows that the signal works, and which way round the electrodes are. */
 function check(lane) {
-  if (lane < 0) { checked = true; since = 0; $("tag").textContent = "Blink twice to start"; }
+  if (lane < 0) { checked = true; since = 0; $("tag").textContent = "Look ahead, then blink twice"; }
   else if (++wrong === 2) { swapping = true; $("tag").textContent = "Look straight ahead"; }
 }
 
@@ -149,49 +164,68 @@ function checkLook() {
 }
 
 function begin(lessons) {
-  world = fresh(lessons); scene = "run"; crashes = {}; hint = 0;
-  stage.best = lessons ? 0 : best; beaten = !best;
+  world = fresh(lessons); scene = "run"; hint = 0; near = false;
+  if (day === 1) crashes = {};
+  stage.best = lessons ? 0 : Math.max(0, best - before); beaten = !best || best <= before;
   sound.event({ type: "start" });
   enter(lessons ? "learn" : "run");
   $("chart").classList.add("up");
-  say(lessons ? "" : "Look out!", 1.2);
+  say(lessons ? "" : day > 1 ? `Day ${day}` : "Run home!", 1.2);
+  if (eyes) world.steer(eyes.lane);  // the eyes may still be at the side
   drawHud();
 }
 
-const NAMES = { chart: ["an eye chart", "Eye charts"], finger: ["a finger", "Fingers"], onion: ["an onion", "Onions"], mascara: ["a mascara wand", "Mascara"], wall: ["a corner", "Corners"] };
+// What each kind of thing is called at the optician's, in the kitchen and in the bathroom.
+const NAMES = { chart: [["an eye chart", "Eye charts"], ["a hot sauce bottle", "Hot sauce"], ["a shampoo bottle", "Shampoo"]], onion: [["a glasses case", "Glasses cases"], ["an onion", "Onions"], ["a bar of soap", "Soap"]],
+  mascara: [["a penlight", "Penlights"], ["a fork", "Forks"], ["a mascara wand", "Mascara"]], finger: [["the finger", "The finger"]], wall: [["a corner", "Corners"]] };
+const PLACES = [["The optician", "at the optician’s"], ["The kitchen", "in the kitchen"], ["The bathroom", "in the bathroom"]];
+const carrots = () => { const n = eaten + world.carrots; return `${n || "No"} ${n === 1 ? "carrot" : "carrots"} eaten.`; };
+
 function keepBest() {
-  const metres = Math.floor(world.distance), record = metres > best;
-  if (record) localStorage.setItem("look-out-best", best = metres);
+  const record = metres() > best;
+  if (record) keep("look-out-best", best = metres());
   return record;
 }
 
+/** Caught: the finger puts the contact lens in. */
 function finish() {
-  const metres = Math.floor(world.distance), first = best === 0, record = keepBest(), [kind, n] = Object.entries(crashes).sort((a, b) => b[1] - a[1])[0] || [];
+  const first = best === 0, record = keepBest(), [key, n] = Object.entries(crashes).sort((a, b) => b[1] - a[1])[0] || [], [kind, place] = (key || "").split(" ");
   enter("over"); scene = "over"; say("");
-  const why = !kind ? "" : n === 1 ? `You ran into ${NAMES[kind][0]}.` : `${NAMES[kind][1]} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
-  chart(String(metres), "", record && !first ? "metres. Your best run yet!" : "metres", `${why} ${world.carrots || "No"} ${world.carrots === 1 ? "carrot" : "carrots"} eaten.`.trim(), record ? "" : `Your best run is ${best} metres.`, "Blink twice to run again");
-  optician.face(record ? "SmileTeeth" : "Concerned");
+  const [one, many] = kind ? NAMES[kind][place] : [], why = !kind ? "" : n === 1 ? `You ran into ${one}.` : `${many} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
+  chart(String(metres()), "", `metres. Caught ${PLACES[world.place][1]}${day > 1 ? ` on day ${day}` : ""}!`, `${why} ${carrots()}`.trim(), record ? first ? "" : "Your best run yet!" : `Your best run is ${best} metres.`, "Blink twice to run again");
+  optician.face("SmileTeeth");  // she got what she wanted
+}
+
+/** In bed. The next day is faster. */
+function goodNight() {
+  const first = best === 0, record = keepBest();
+  enter("home"); scene = "home"; say("");
+  chart("HoME", "", "Good night! You made it to bed.", `${metres()} metres. ${carrots()}`, record && !first ? "Your best run yet!" : "", `Blink twice for day ${day + 1}`);
 }
 
 const LESSONS = { left: "Look left and keep looking", right: "Now look right", jump: "Blink to jump", duck: "Blink to duck", done: "Good eyes! Now run" };
 function tell(e) {
   const item = e.id && world.items.find(i => i.id === e.id);
   stage.event(e); sound.event(item ? { ...e, kind: item.kind } : e);
-  if (e.type === "lesson") { say(LESSONS[e.name], e.name === "done" ? 2 : 0); if (e.name === "done") localStorage.setItem("look-out-learned", "1"); }
-  if (e.type === "crash" && item) { const n = (crashes[item.kind] || 0) + 1; delete crashes[item.kind]; crashes = { [item.kind]: n, ...crashes }; }  // the last one first
+  if (e.type === "lesson") { say(LESSONS[e.name], e.name === "done" ? 2 : 0); if (e.name === "done") keep("look-out-learned", "1"); }
+  if (e.type === "crash" && item) {  // the last one first
+    const key = `${item.kind} ${NAMES[item.kind][item.place] ? item.place : 0}`, n = (crashes[key] || 0) + 1;
+    delete crashes[key]; crashes = { [key]: n, ...crashes };
+  }
   if (e.state === "start") stareFor = world.stare;
   if (e.type === "stare") say({ start: "Don’t blink!", broken: "You blinked", held: "Good stare! 15 carrots" }[e.state], e.state === "start" ? 0 : 1);
   if (e.type === "turn" && e.bonus) cheer(`Sharp turn! ${e.bonus} carrots`, .9);
   if (e.type === "heal") cheer(e.what === "life" ? "A new eye!" : "Sunglasses!", 1);
   if (e.type === "pick" && e.kind === "drops") cheer("Carrot magnet!", 1);
   if (e.type === "saved" && mode === "run") cheer("Phew!", .7);
-  if (e.type === "stage" && mode === "run" && e.n > 1) cheer("Faster!", .8);
+  if (e.type === "place") cheer(PLACES[e.n][0], 1.2);
+  if (e.type === "home") goodNight();
   if (e.type === "over") finish();
 }
 
 // The lessons leave these out, so each one gets a word the first two times.
-const HINTS = { turn: lane => lane < 0 ? "Look left!" : "Look right!", lens: () => "Blink to bounce" }, hinted = {};
-try { Object.assign(hinted, JSON.parse(localStorage.getItem("look-out-hinted"))); } catch {}
+const HINTS = { turn: lane => lane < 0 ? "Look left and hold" : "Look right and hold", sponge: () => "Blink to bounce" }, hinted = {};
+try { Object.assign(hinted, JSON.parse(read("look-out-hinted"))); } catch {}
 let hint = 0;
 function drawHint() {
   const item = world.items.find(i => HINTS[i.kind] && !i.passed && i.z > world.distance);
@@ -199,13 +233,16 @@ function drawHint() {
   hint = item.id;
   const n = hinted[item.kind] = (hinted[item.kind] || 0) + 1;
   if (n > 2) return;
-  localStorage.setItem("look-out-hinted", JSON.stringify(hinted));
+  keep("look-out-hinted", JSON.stringify(hinted));
   say(HINTS[item.kind](item.lane), 1.6);
 }
 
 const LIFE = { open: '<svg viewBox="0 0 5 5" aria-hidden="true"><circle cx="2.5" cy="2.5" r="2.1" fill="#fffdf8" stroke="none"/><circle cx="2.5" cy="2.5" r="1.25" fill="#17a39a" stroke="none"/><circle cx="2.5" cy="2.5" r=".65" fill="#1c1433" stroke="none"/></svg>', shut: '<svg viewBox="0 0 5 5" aria-hidden="true"><path d="M.5 2.3Q2.5 4 4.5 2.3M1.2 3.2L.8 4M2.5 3.4V4.4M3.8 3.2L4.2 4"/></svg>' };
 function drawHud() {
-  write($("metres"), String(Math.floor(world.distance)), true);
+  const way = $("way"), part = world.place + 1;
+  way.setAttribute("aria-label", `Day ${day}, place ${part} of 3: ${PLACES[world.place][0]}`);
+  way.style.setProperty("--home", world.progress.toFixed(4));
+  for (let i = 0; i < 3; i++) way.firstElementChild.children[i].style.setProperty("--done", Math.min(1, Math.max(0, world.progress * 3 - i)).toFixed(3));
   const lives = $("lives");
   if (lives.dataset.n !== String(world.lives)) {
     lives.dataset.n = world.lives;
@@ -217,12 +254,16 @@ function drawHud() {
 }
 
 function act(e) {
+  if (stage.lost) return;
   if (e.type === "blink") { blinkAt = performance.now(); document.body.classList.add("blink"); setTimeout(() => document.body.classList.remove("blink"), 130); }
   if (mode === "run" || mode === "learn") {
     if (e.type === "steer") world.steer(e.lane, e.age);
     if (e.type === "blink") world.blink(e.age);
   } else if (mode === "start" && !checked) { if (e.type === "steer" && e.lane && !swapping) looked = { lane: e.lane, at: since }; }
-  else if (e.type === "double_blink" && since > (mode === "over" ? 1.5 : .4)) begin(mode === "start" && !learned());
+  else if (e.type === "double_blink" && since > (mode === "start" ? .4 : 2)) {
+    if (mode === "home") { before = metres(); eaten += world.carrots; day++; } else day = 1, before = eaten = 0;
+    begin(mode === "start" && !learned());
+  }
 }
 
 let last = performance.now();
@@ -238,7 +279,8 @@ function frame(now) {
   if (mode === "learn" && world.lesson === "done" && since > 3 && $("say").classList.contains("gone")) begin(false);
   if (mode === "run" || mode === "learn") drawHud();
   if (mode === "run") drawHint();
-  if (mode === "run" && !beaten && world.distance > best) { beaten = true; cheer("Your best run!", 1.2); sound.event({ type: "stage" }); }
+  if (mode === "run" && !near && world.progress > .95) { near = true; cheer("Your bed!", 1.2); }
+  if (mode === "run" && !beaten && metres() > best) { beaten = true; cheer("Your best run!", 1.2); sound.event({ type: "heal" }); }
   document.body.classList.toggle("stare", mode === "run" && world.stare !== null);
   if (world.stare !== null) $("timer").style.setProperty("--left", (world.stare / stareFor).toFixed(3));
   const age = now - blinkAt;
@@ -249,7 +291,8 @@ function frame(now) {
   sound.frame(world, scene);
   if (AUTO && control) autopilot(now);
 }
-addEventListener("resize", () => stage?.resize());
+// The bar at the bottom comes later and may wrap.
+new ResizeObserver(() => stage?.resize()).observe($("stage"));
 // The game stands still in a hidden tab. Afterwards the eyes may be somewhere else.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && eyes && (mode === "run" || mode === "learn")) world.steer(eyes.lane); });
 
@@ -257,8 +300,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ey
 const LATENCY = { jump: .2, duck: .2, left: .22, right: .37 };
 let next = { act: "", free: 0 };
 function autopilot(now) {
-  if (mode === "start" || mode === "over") {
-    if (since < 2 || now < next.free) return;
+  if (mode === "start" || mode === "over" || mode === "home") {
+    if (since < 2.5 || now < next.free) return;
     next.free = now + 2500;
     if (mode === "start" && !checked) return simulate({ type: "look_left", hold: .8, amplitude: 250 });
     simulate(BLINK); simulate({ ...BLINK, delay: .35 });
@@ -281,7 +324,7 @@ const held = new Set();
 let heard = false;
 addEventListener("keydown", e => {
   // Browsers allow sound only after a key or a click. The first key switches it on, the button switches it off.
-  if (!heard && control && (LOOK[e.key] || e.key === " " || e.key === "ArrowDown") && !e.target.closest?.("button")) { heard = true; hear(true); }
+  if (!heard && control && (LOOK[e.key] || ["ArrowDown", "ArrowUp"].includes(e.key) || (e.key === " " && !e.target.closest?.("button")))) { heard = true; hear(true); }
   if (!control || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target.closest?.("button"))) return;
   if (LOOK[e.key]) { held.add(e.key); simulate(LOOK[e.key]); }
   else if (e.key === " " || e.key === "ArrowUp") simulate(BLINK);
@@ -290,9 +333,12 @@ addEventListener("keydown", e => {
   e.preventDefault();
 });
 addEventListener("keyup", e => { if (held.delete(e.key) && !held.size) simulate(BACK); });
+// After a click on a button the space bar belongs to the eyes again.
+addEventListener("click", e => { if (e.detail) e.target.closest?.("button")?.blur(); });
 // A key let go in another window never arrives here.
 addEventListener("blur", () => { if (held.size) { held.clear(); simulate(BACK); } });
 
+if (stage) chart("LOOK", "OUT", "", "", "", "Waiting for a signal");
 if (stage) Exg.start({
   mode: "eog",
   sim: [{ label: "Look left (hold)", hold: [LOOK.ArrowLeft, BACK] }, { label: "Look right (hold)", hold: [LOOK.ArrowRight, BACK] }, { label: "Blink", event: BLINK }, { label: "Blink twice", event: [BLINK, { ...BLINK, delay: .35 }] }],
@@ -300,11 +346,10 @@ if (stage) Exg.start({
     eyes = new LookOutEyes(p.fs, { mains: p.mains, flip });
     control = p.welcome.mock && p.welcome.control_port ? `http://${new URL((Exg.query.get("ws") || "ws://localhost:1616").split(",")[0]).hostname}:${p.welcome.control_port}` : null;
     welcome();
-    if (control) $("five").textContent = "No electrodes? The arrow keys and the space bar move the simulated eyes.";
   },
   onLost() {
     if (mode === "run") keepBest();
-    eyes = null; enter("wait"); scene = "front"; world = fresh(true); say("");
+    eyes = control = null; held.clear(); enter("wait"); scene = "front"; world = fresh(true); say(""); optician.face("Smile");
     chart("LOOK", "OUT", "No signal from your eyes", "Start the simulator with exgsim\u00a0\u2011\u2011mode\u00a0eog, or connect the board.", "", "Waiting for a signal");
   },
   onSample(i, uV, t) { if (i === 0 && eyes) for (const e of eyes.push(uV, t)) if (!document.hidden) act(e); },

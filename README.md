@@ -26,7 +26,7 @@ biosignal board. Everything runs in simulation first, so you need no hardware to
 </tr>
 <tr>
 <td width="33%" valign="top"><a href="demos/ecgbeats"><img src="media/ecgbeats.gif" alt="ECGBeats" width="100%"></a><br><b><a href="demos/ecgbeats">ECGBeats</a></b> (ECG)<br>Your heartbeat picks a song, and a spider finds new genres. <a href="media/ecgbeats.mp4">Video</a></td>
-<td width="33%" valign="top"><a href="demos/look-out"><img src="media/look-out.gif" alt="Look Out" width="100%"></a><br><b><a href="demos/look-out">Look Out</a></b> (EOG)<br>An endless runner that you play with your eyes. You run where you look. <a href="media/look-out.mp4">Video</a></td>
+<td width="33%" valign="top"><a href="demos/look-out"><img src="media/look-out.gif" alt="Look Out" width="100%"></a><br><b><a href="demos/look-out">Look Out</a></b> (EOG)<br>You are an eye, and you run home to bed before a giant finger puts a contact lens in you. You run where you look. <a href="media/look-out.mp4">Video</a></td>
 <td width="33%" valign="top"><a href="demos/easyexg-bridge"><img src="media/easyexg-bridge.gif" alt="EasyEXG bridge" width="100%"></a><br><b><a href="demos/easyexg-bridge">EasyEXG bridge</a></b> (any)<br>Firmware and bridge that connect the real board. <a href="media/easyexg-bridge.mp4">Video</a></td>
 </tr>
 </table>
