@@ -983,8 +983,8 @@ void main() {
           this.part(m.blob, C.ink, center + .05 * side, 0, 0, .32, .32, 1, 0, 0, 0, 0, 2);
         }
         this.part(m.box, C.ink, 1.31, 0, 0, .203, 1, .01);
-        this.part(m.box, C.ink, 1.748, .124, 0, 1.075, .203, .01, .76);
-        this.part(m.box, C.ink, 1.873, -.193, 0, .79, .203, .01, -.88);
+        this.part(m.box, C.ink, 1.748, .124, 0, 1.075, .203, .01, 0, .76);
+        this.part(m.box, C.ink, 1.873, -.193, 0, .79, .203, .01, 0, -.88);
         this.part(m.box, C.ink, 2.526, .172, 0, .21, .656, .01);
         this.part(m.blob, C.ink, 2.526, -.388, 0, .24, .24, 1, 0, 0, 0, 0, 2);
         this.pop();
