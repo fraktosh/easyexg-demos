@@ -24,16 +24,17 @@ three-lane runner that you play with your eyes only: you run where you look.
 
 One run is one day. It leads through three places, and each one has its own things that are bad for an eye:
 
-| Place | In the way | Jump over | Duck under | Only here on the first day |
+| Place | In the way | Jump over | Duck under | New here |
 |---|---|---|---|---|
 | The optician, afternoon | Eye charts | Glasses cases | Penlights | The eye test: do not blink |
 | The kitchen, evening | Hot sauce | Onions | Forks | The finger stabs the road |
 | The bathroom, night | Shampoo | Soap | Mascara | Sponges to bounce on |
 
 A day takes about a minute and a half. The line at the top shows how far it is to bed. If you get there, you sleep, and
-the next day is faster. You have three lives, and on the last one the finger follows right behind. When all are gone,
-the lens goes in. Carrots are good for the eyes: a full carrot meter mends an eye, or gives you sunglasses that take one
-hit. Eye drops pull in the carrots of all three lanes for 6 seconds, so your eyes can rest in the middle.
+the next day is faster, and everything can come in every place. You have three lives, and on the last one the finger
+follows right behind. When all are gone, the lens goes in. Carrots are good for the eyes: a full carrot meter mends an
+eye, or gives you sunglasses that take one hit. Eye drops pull in the carrots of all three lanes for 6 seconds, so your
+eyes can rest in the middle.
 
 **Signal:** EOG (the electrical field of the eyes), one channel.
 
