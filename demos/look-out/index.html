@@ -51,7 +51,8 @@
   #say { position: absolute; left: 50%; top: calc(2.2vh + 18px); translate: -50% -50%; width: max-content; min-width: calc(clamp(128px, 27vw, 340px)); max-width: 92vw; box-sizing: border-box; padding: .26em .72em .34em; border-radius: 99px; background: var(--ink); color: var(--paper); text-align: center; font-size: clamp(17px, 2.1vw, 28px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; pointer-events: none; }
   .learn #say { top: calc(2.2vh + 48px); translate: -50% 0; min-width: 0; font-size: clamp(23px, 3.1vw, 40px); }
   #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: 1.09; } }
-  #say.gone { opacity: 0; transition: opacity .35s; }
+  #say.gone { opacity: 0; transition: opacity .16s; }
+  #way > * { transition: opacity .2s .12s; } .said:not(.learn) #way > * { opacity: 0; transition: none; }
   #timer { position: absolute; left: 50%; top: calc(2.2vh + 50px); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
   #timer i { display: block; height: 100%; margin: auto; border-radius: 99px; background: #ffd23c; width: calc(100% * var(--left, 1)); }
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
@@ -63,7 +64,7 @@
 
   @media (max-width: 1080px) { #optician { display: none; } }
   /* On a narrow screen the words need a line of their own. */
-  @media (max-width: 700px) { #say, .learn #say { top: calc(2.2vh + 46px); translate: -50% 0; min-width: 0; font-size: 23px; } #timer { top: calc(2.2vh + 94px); } }
+  @media (max-width: 700px) { .said:not(.learn) #way > * { opacity: 1; } #say, .learn #say { top: calc(2.2vh + 46px); translate: -50% 0; min-width: 0; font-size: 23px; } #timer { top: calc(2.2vh + 94px); } }
   @media (max-width: 480px) { #five { display: none; } }
   @media (max-width: 350px) { #way { width: 100px; } #lives svg { width: 21px; } }
   @media (max-height: 560px) { #chart { width: min(416px, 92vw); } #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
@@ -134,11 +135,12 @@ function chart(one, two, three, four, five, tag) {
 function say(text, seconds) {
   clearTimeout(sayTimer);
   const node = $("say");
+  document.body.classList.toggle("said", !!text);
   if (!text) return node.classList.add("gone");  // the words stay in the pill while it fades
   node.classList.remove("pop", "gone");
   node.textContent = text; void node.offsetWidth;
   node.classList.add("pop");
-  if (seconds) sayTimer = setTimeout(() => node.classList.add("gone"), 1000 * seconds);
+  if (seconds) sayTimer = setTimeout(() => say(""), 1000 * seconds);
 }
 
 /** Nothing may hide the words "Don't blink!". */

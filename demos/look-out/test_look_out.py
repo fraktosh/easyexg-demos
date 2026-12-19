@@ -232,3 +232,24 @@ def test_nothing_overflows(play, width, height):
     lives, way, meter = page.evaluate("""() => { begin(false); drawHud();
       return [...document.getElementById("hud").children].map(node => { const { left, right } = node.getBoundingClientRect(); return [left, right]; }); }""")
     assert 0 <= lives[0] and lives[1] < way[0] and way[1] < meter[0] and meter[1] <= width
+
+
+def test_the_picture_never_jumps_in_a_crash(play):
+    page, _ = play()
+    largest, hits = page.evaluate("""() => {
+      keep("look-out-learned", "1"); begin(false); window.requestAnimationFrame = () => 0;
+      const c = document.createElement("canvas"); c.width = 64; c.height = 36;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      let old = null, largest = 0, hits = 0;
+      for (let n = 0; n < 420; n++) {  // seven seconds in which nobody steers
+        world.tick(1 / 60);
+        for (const e of world.takeEvents()) { stage.event(e); hits += e.type === "crash"; }
+        stage.draw(world, { gaze: 0, lid: 0, scene }, 1 / 60);
+        g.drawImage(stage.canvas, 0, 0, 64, 36);
+        const now = g.getImageData(0, 0, 64, 36).data;
+        if (old && n > 150) largest = Math.max(largest, now.reduce((sum, v, i) => sum + Math.abs(v - old[i]), 0) / now.length);
+        old = now;
+      }
+      return [largest, hits]; }""")
+    assert hits >= 1
+    assert largest < 20  # of 255, on average over the picture, from one frame to the next

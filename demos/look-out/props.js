@@ -4,16 +4,17 @@ const LookOutProps = (() => {
   const clamp = x => min(1, max(0, x));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = t => t * t * (3 - 2 * t);
-  const porcelain = [0, 0, 0], ink = [0, 0, 0];
+  const porcelain = [0, 0, 0];
   const violet = [.37, .25, .65], lilac = [.79, .71, 1];
   const line = 3.6;
   const letters = ["optE", "optF", "optP", "optT", "optO", "optZ", "optL", "optD", "optC"];
-  let C, pink, foam;
+  let C, pink, foam, honey;
 
   function setup(colors) {
     C = colors.C;
     pink = C.paper.map((v, i) => mix(v, C.red[i], .37));
     foam = C.paper.map((v, i) => mix(v, C.drops[i], .29));
+    honey = C.paper.map((v, i) => mix(v, C.gold[i], .46));
   }
 
   // Trace straight lines and quadratic curves once, when the stage is built.
@@ -80,9 +81,10 @@ const LookOutProps = (() => {
   }
 
   // A soft box with flat faces for a label or embroidery.
-  function padded(Mesh, width, height, depth, corner, bevel) {
+  function padded(Mesh, width, height, depth, corner, front, back = front) {
     const m = new Mesh(), n = 32;
     for (let j = 0; j < 8; j++) {
+      const bevel = j < 4 ? front : back;
       const b = (j < 4 ? j - 3 : j - 4) * PI / 6;
       const z = (j < 4 ? -1 : 1) * (depth / 2 - bevel) + bevel * sin(b);
       const r = corner - bevel * (1 - cos(b));
@@ -93,11 +95,14 @@ const LookOutProps = (() => {
         m.point(x + r * cos(a), y + r * sin(a), z, cos(a) * cos(b), sin(a) * cos(b), sin(b));
         const k = j * n + i, l = j * n + (i + 1) % n;
         if (j) m.quad(k - n, l - n, l, k);
-        if (i && i < n - 1) {
-          if (!j) m.indices.push(0, l, k);
-          if (j === 7) m.indices.push(j * n, k, l);
-        }
       }
+    }
+    // Fan from the centre so no thin triangles cut across a rounded corner.
+    m.point(0, 0, -depth / 2, 0, 0, -1);
+    m.point(0, 0, depth / 2, 0, 0, 1);
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      m.indices.push(8 * n, next, i, 8 * n + 1, 7 * n + i, 7 * n + next);
     }
     return m;
   }
@@ -164,12 +169,30 @@ const LookOutProps = (() => {
       feet.vertices.push(feet.vertices[i] + 1.38, ...feet.vertices.slice(i + 1, i + 9));
     }
     feet.indices.push(...feet.indices.map(i => i + half / 9));
+    const bulb = lathe([[.047, 0], [.059, .12], [.084, .23], [.129, .33], [.194, .411],
+      [.273, .46], [.36, .491], [.447, .5], [.537, .49], [.615, .46], [.683, .409],
+      [.74, .337], [.794, .241], [.84, .157], [.891, .092], [.948, .052], [.975, .045], [.975, 0]], 56);
+    // Paint every seventh strip of skin a darker gold, all the way round.
+    const stripes = new Mesh(), skin = bulb.indices;
+    stripes.vertices = bulb.vertices;
+    bulb.indices = [];
+    for (let i = 0; i < skin.length; i += 6) {
+      const face = (i / 6) % 7 === 3 ? stripes : bulb;
+      face.indices.push(...skin.slice(i, i + 6));
+    }
+    const brush = [[.135, 0], [.14, .119], [.158, .16]];
+    for (let i = 0; i <= 30; i++) {
+      const t = i / 30;
+      brush.push([.175 + .826 * t, .184 - .072 * t * t - .017 * cos(10 * PI * t)]);
+    }
+    brush.push([1.033, .093], [1.065, .074], [1.084, .043], [1.09, 0]);
     const meshes = {
-      feet,
+      feet, bulb, stripes,
+      brush: lathe(brush, 16),
       fork: shape(fork, .084),
-      arch: shape([[-4.54, 0], [-4.54, 2.96], [-4.54, 4, -3.5, 4], [3.5, 4],
-        [4.54, 4, 4.54, 2.96], [4.54, 0], [4.17, 0], [4.17, 2.96],
-        [4.17, 3.59, 3.5, 3.59], [-3.5, 3.59], [-4.17, 3.59, -4.17, 2.96], [-4.17, 0]], .45),
+      arch: shape([[-4.51, 0], [-4.51, 2.96], [-4.51, 4, -3.5, 4], [3.5, 4],
+        [4.51, 4, 4.51, 2.96], [4.51, 0], [4.2, 0], [4.2, 2.96],
+        [4.2, 3.63, 3.5, 3.63], [-3.5, 3.63], [-4.2, 3.63, -4.2, 2.96], [-4.2, 0]], .42),
       pot: shape([[-.75, .09], [.75, .09], [.75, -.22], [.75, -.57, .36, -.57],
         [-.36, -.57], [-.75, -.57, -.75, -.22]]),
       duck: shape([[-.78, .30], [-.78, .73, -.36, .73], [.038, .73, .04, .29],
@@ -181,26 +204,25 @@ const LookOutProps = (() => {
       flame: shape([[-.12, .55], [.17, .41, .16, .082], [.28, .14, .30, .28],
         [.56, -.063, .34, -.34], [.21, -.51, 0, -.51], [-.43, -.51, -.43, -.13],
         [-.43, .073, -.30, .19], [-.31, .044, -.205, -.012], [-.065, .16, -.12, .538]]),
-      sauce: shape([[-.97, .29], [-.97, 1.064], [-.97, 1.57, -.50, 1.74],
-        [-.265, 1.82, -.265, 1.95], [.265, 1.95], [.265, 1.82, .50, 1.74],
-        [.97, 1.57, .97, 1.064], [.97, .29], [.97, 0, .67, 0], [-.67, 0], [-.97, 0, -.97, .27]], .85),
-      nozzle: lathe([[0, 0], [0, .334], [.044, .374], [.19, .374], [.23, .34],
-        [.234, .19], [.257, .17], [.47, .117], [.49, .09], [.49, 0]], 32),
+      sauce: shape([[-.96, .23], [-.96, .921], [-.96, 1.116, -.755, 1.218],
+        [-.317, 1.434], [-.177, 1.503, -.177, 1.617], [-.177, 1.804], [.177, 1.804],
+        [.177, 1.617], [.177, 1.503, .317, 1.434], [.755, 1.218], [.96, 1.116, .96, .921],
+        [.96, .23], [.96, 0, .712, 0], [-.712, 0], [-.96, 0, -.96, .21]], .64),
+      nozzle: lathe([[0, 0], [0, .265], [.026, .284], [.152, .284], [.18, .261],
+        [.182, .125], [.203, .112], [.414, .066], [.519, .066], [.542, .05], [.542, 0]], 24),
       pump: shape([[-.43, -.03], [-.43, .11, -.24, .11], [.51, .11],
         [.78, .11, .91, -.125], [.965, -.224, .836, -.263], [.74, -.287, .676, -.19],
         [.61, -.11, .475, -.11], [-.335, -.11], [-.43, -.11, -.43, -.044]], .24),
-      bulb: lathe([[0, 0], [0, .215], [.014, .29], [.049, .36], [.12, .43], [.20, .47],
-        [.29, .493], [.386, .5], [.46, .494], [.55, .47], [.628, .424], [.714, .35],
-        [.79, .261], [.864, .163], [.932, .094], [.996, .060], [1.04, .051], [1.04, 0]], 44),
-      curl: shape([[-.094, .946], [-.063, 1.219, .182, 1.184], [.318, 1.155, .243, 1.051],
-        [.196, 1.013, .175, 1.08], [.127, 1.158, .058, .96]], .079),
+      curl: shape([[-.107, .903], [-.067, 1.15, .141, 1.116], [.246, 1.097, .204, 1.015],
+        [.164, .97, .132, 1.028], [.089, 1.088, .054, .924]], .085),
       flask: lathe([[0, 0], [0, .41], [.06, .48], [.19, .5], [1.29, .5], [1.47, .47],
         [1.63, .39], [1.79, .2], [1.92, .135], [2.36, .135], [2.36, 0]], 24),
       medal: lathe([[-.107, 0], [-.107, .976], [-.085, 1], [.085, 1], [.107, .976], [.107, 0]], 56),
-      chart: rounded(.132),
+      chart: box(1.96, 1.99, .22, .259, .047),
       shampoo: box(1.94, 1.79, .87, .49, .205),
-      caseBase: box(1.94, .44, .91, .208, .13),
-      caseLid: box(1.94, .564, .91, .276, .15),
+      caseBase: padded(Mesh, 1.94, .91, .424, .359, .028, .166),
+      caseLid: padded(Mesh, 1.94, .91, .536, .359, .221, .028),
+      caseSeam: rounded(.39, 1.94 / .91),
       soap: box(1.81, .835, .85, .37, .18),
       headboard: box(2.32, 1.625, .235, .43, .09),
       pillow: box(1.96, .955, .609, .354, .26),
@@ -236,20 +258,20 @@ const LookOutProps = (() => {
         s.part(m.box, C.red, side * .69, .26, gap / 2, .11, .125, gap);
       }
     }
-    s.part(m.chart, C.paper, 0, 1.41, 0, 1.96, 1.99, .22, stroke);
-    // Leave the stacked tops quiet. Bring in smaller print as the strokes resolve.
-    if (i && at > 6) return;
+    s.part(m.chart, C.paper, 0, 1.41, 0, 1, 1, 1, stroke, 0, 0, 0, 2);
+    // The previous board starts sinking at -.11. Only print on the exposed face.
+    const exposed = i ? clamp((gap - at - .11) / .45) : 1;
+    if (!exposed) return;
     for (let row = 1; row <= 3; row++) {
       const size = row === 1 ? .68 : row === 2 ? .435 : .304;
       const y = row === 1 ? 1.906 : row === 2 ? 1.207 : .706;
       const near = row === 1 ? 1 : clamp(((row === 2 ? 38 : 20) - at) / 6);
-      const weight = min(i ? clamp((6 - at) / 2) : 1, near, clamp((px * size - 7.5) / 2));
-      if (!weight) break;
-      for (let k = 0; k < 3; k++) ink[k] = mix(C.paper[k], C.ink[k], weight);
+      const scale = smooth(min(exposed, near, clamp((px * size - 7.5) / 2)));
+      if (!scale) break;
       for (let j = 0; j < row; j++) {
         const glyph = letters[(variant + i + row * (row - 1) / 2 + j) % letters.length];
         const x = (j - (row - 1) * .5) * size * 1.47 * aspect;
-        print(s, m[glyph], ink, x, y, -.119, size * aspect, size);
+        print(s, m[glyph], C.ink, x, y, -.119, size * aspect * scale, size * scale);
       }
     }
   }
@@ -257,12 +279,12 @@ const LookOutProps = (() => {
   function sauce(s, aspect, px, stroke, label) {
     const m = s.m;
     s.part(m.sauce, C.red, 0, 0, 0, 1, 1, 1, stroke);
-    s.part(m.nozzle, C.leaf, 0, 1.908, 0, 1, 1, 1.71, stroke);
+    s.part(m.nozzle, C.leaf, 0, 1.765, 0, 1, 1, 1.72, stroke);
     if (!label) return;
-    print(s, m.blob, C.paper, 0, .875, -.435, 1.41 * aspect, 1.31);
-    print(s, m.flame, C.red, 0, .87, -.446, 1.10 * aspect, 1.013);
-    print(s, m.drop, C.gold, 0, .679, -.457, .479 * aspect, .472);
-    if (px > 17) print(s, m.blob, C.paper, -.72, 1.29, -.44, .111, .409, -.34);
+    print(s, m.blob, C.paper, 0, .685, -.331, 1.189 * aspect, 1.111);
+    print(s, m.flame, C.red, 0, .681, -.342, .934 * aspect, .865);
+    print(s, m.drop, C.gold, 0, .52, -.353, .411 * aspect, .394);
+    if (px > 17) print(s, m.blob, C.paper, -.708, .968, -.331, .103, .316, -.29);
   }
 
   function shampoo(s, aspect, px, stroke, label) {
@@ -303,9 +325,9 @@ const LookOutProps = (() => {
 
   function glassesCase(s, px) {
     const m = s.m;
-    s.part(m.caseBase, violet, 0, .219, 0, 1, 1, 1, line);
-    s.part(m.caseLid, lilac, 0, .712, 0, 1, 1, 1, line);
-    s.part(m.cushion, C.ink, 0, .44, 0, 1.811, .074, .927);
+    s.part(m.caseBase, violet, 0, .212, 0, 1, 1, 1, line, 0, 0, PI / 2);
+    s.part(m.caseLid, lilac, 0, .747, 0, 1, 1, 1, line, 0, 0, PI / 2);
+    s.part(m.caseSeam, C.ink, 0, .451, 0, 1.939, .909, .082, 0, 0, 0, PI / 2);
     s.part(m.cushion, C.gold, 0, .422, -.472, .32, .18, .09, line);
     if (px < 32) return;
     s.part(m.box, violet, 0, .775, -.47, .148, .067, .026);
@@ -332,17 +354,19 @@ const LookOutProps = (() => {
   }
 
   function hurdle(s, x, z, variant, place) {
-    const m = s.m, px = pixels(s, z), width = mix(.66, 1, s.camera.round);
-    s.shadow(x, z, 1.965 * width, .94);
+    const m = s.m, px = pixels(s, z), width = mix(place === 1 ? .28 : .66, 1, s.camera.round);
+    s.shadow(x, z, (place === 1 ? 1.62 : 1.965) * width, .94);
     s.push(x, min(0, z + .65), z, 0, (variant - 3.5) * .025, 0, width, 1, 1);
     if (place === 0) glassesCase(s, px);
     else if (place === 2) soap(s, px);
     else {
-      s.part(m.bulb, C.onion, 0, -.004, 0, 1.66, 1, .94, line, 0, 0, 0, 3);
+      s.part(m.bulb, C.onion, 0, 0, 0, 1.45, 1, .91, line);
+      s.part(m.stripes, C.stripe, 0, 0, 0, 1.45, 1, .91, line);
       s.part(m.curl, C.stripe, 0, 0, 0, 1, 1, 1, line);
+      s.part(m.ball, honey, -.4, .64, -.313, .119, .231, .084, 0, -.78, -.65, .57, 2);
       if (px > 20) {
         for (let i = -1; i <= 1; i++) {
-          s.part(m.ball, C.stripe, .148 * i, .075, -.342, .103, .17, .113, 0, .63 * i);
+          s.part(m.ball, C.stripe, .098 * i, .085, -.174, .065, .17, .08, 0, .655 * i, 0, .45);
         }
       }
     }
@@ -375,13 +399,7 @@ const LookOutProps = (() => {
       s.part(m.tube, C.ink, -.345, 0, 0, .455, .106, .455, 0, PI / 2);
       if (px > 22) s.part(m.tube, C.paper, -.448, 0, 0, .452, .085, .452, 0, PI / 2);
       s.part(m.tube, lilac, -.035, 0, 0, .104, .529, .104, line, PI / 2);
-      s.part(m.ball, C.ink, .604, 0, 0, .957, px > 21 ? .324 : .414, .32);
-      if (px > 21) {
-        for (let i = -3; i <= 3; i++) {
-          const h = .458 - .017 * i * i;
-          s.part(m.ball, C.ink, .604 + .122 * i, 0, 0, .107, h, h, 0, -.16);
-        }
-      }
+      s.part(m.brush, C.ink, 0, 0, 0, 1, 1, 1, line, -PI / 2, 0, 0, 2);
     }
     s.pop();
   }
@@ -402,11 +420,14 @@ const LookOutProps = (() => {
     const height = mix(min(5.9, .51 / fy), 1.26 / fy + 2, lift);
     s.part(m.arch, paint, 0, 0, z, 1, height / 4, 1, line);
     for (let side = -1; side <= 1; side += 2) {
-      s.part(m.cushion, C.paper, side * 4.355, .162, z, .535, .34, .583, line);
+      s.part(m.cushion, C.paper, side * 4.355, .162, z, .48, .34, .552, line);
     }
-    // Hang the medallion by the jamb, clear of the middle lane and the words.
-    const size = .96, x = -3.08, y = height * .897 - 1.34 * size;
-    s.part(m.tube, C.ink, x, y + 1.154 * size, z, .107, .55 * size, .107);
+    // Allow for the HUD on short screens and the higher view during a chase.
+    const short = clamp((640 - s.height) / 320);
+    const size = .83 - .14 * short, x = -2.74;
+    const cord = .84 + .63 * short + .76 * smooth(s.chase);
+    const y = height * .9075 - cord - size;
+    s.part(m.tube, C.ink, x, y + size + cord / 2, z, .091, cord + .14, .091);
     s.push(x, y, z, 0, 0, 0, size * s.camera.round, size, 1);
     s.part(m.medal, paint, 0, 0, 0, 1, 1, 1, line, 0, 0, PI / 2);
     print(s, m.blob, C.paper, 0, 0, -.118, 1.81, 1.81);
