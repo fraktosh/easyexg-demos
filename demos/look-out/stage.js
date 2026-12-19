@@ -10,11 +10,12 @@ const LookOutStage = (() => {
     carrot: "#ff7a1a", gold: "#ffd23c", leaf: "#1f9d63", onion: "#f6b93b", stripe: "#e0902a",
     drops: "#37c3e6", sign: "#ffe14d", glint: "#ffffff", lens: "#393055", crease: "#c9705a",
   };
+  const violet = rgb("#362065"), mint = rgb("#51e9de");
   const worlds = [
     { sky: "#b3a1f7", road: "#8f7ae6", seam: "#a08cf0", ground: "#6f58cc",
       shadow: "#6552bd", hill: "#927ce0", bush: "#6351ac", petal: "#d6c6ff", cloud: "#d8ceff" },
-    { sky: "#ff9e8f", road: "#c4587c", seam: "#d97592", ground: "#8f3a66",
-      shadow: "#8b375d", hill: "#bd5478", bush: "#74305c", petal: "#ffbea4", cloud: "#ffcfaa" },
+    { sky: "#ffab85", road: "#96416f", seam: "#bd6590", ground: "#6a2f60",
+      shadow: "#662951", hill: "#a44f76", bush: "#713260", petal: "#ffbf9b", cloud: "#ffdaae" },
     { sky: "#25306b", road: "#4453a8", seam: "#5d6cc4", ground: "#1a2350",
       shadow: "#293577", hill: "#343f82", bush: "#303c79", petal: "#a8acf5", cloud: "#394680" },
   ];
@@ -84,7 +85,8 @@ const LookOutStage = (() => {
   }
 
   // The road points along +z, so the visible faces wind clockwise.
-  // style.x marks the runner. style.y selects ordinary paint, eye, flat paint, onion or ground.
+  // style.x marks the runner, or gives the road's distance along the course.
+  // style.y selects ordinary paint, eye, flat paint, onion, ground or a room's road.
   const vertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 point;
@@ -102,7 +104,7 @@ uniform vec2 pixel;
 uniform bool hull;
 out vec3 local;
 out vec3 lightNormal;
-out float fog;
+out vec3 floorPos;
 flat out vec3 color;
 flat out vec2 surface;
 
@@ -126,6 +128,15 @@ void main() {
   vec2 xy = vec2(road.x, view.x * h + view.y * view.z * t);
   xy = xy * lens.xy + w * lens.zw;
   gl_Position = vec4(xy, w - 1.12, w);
+  local = point;
+  color = paint.rgb;
+  surface = style;
+  floorPos = vec3(road, 0.);
+  if (style.y >= 5.) floorPos.z = point.z * length(model[2]) + style.x;
+  if (!hull && (style.y == 2. || style.y >= 4.)) {
+    lightNormal = vec3(0., 1., 0.);
+    return;
+  }
   mat3 adj = mat3(cross(model[1], model[2]), cross(model[2], model[0]), cross(model[0], model[1]));
   vec3 n = adj * (hull ? smoothNormal : normal);
   // Give both faces of a box corner an equal vote, even on thin chart paper.
@@ -144,76 +155,93 @@ void main() {
     gl_Position.xy += pixel * w * width * dir / max(length(dir), .000001);
     gl_Position.z += .00004 * w;
   }
-  local = point;
-  color = paint.rgb;
-  surface = style;
-  float distanceZ = style.y == 2. || style.y == 4. ? road.y : dot(orbit.yx, center.xz - vec2(orbit.z, 0.));
-  fog = smoothstep(34., 57., distanceZ);
 }`;
 
   const fragment = `#version 300 es
 precision highp float;
 in vec3 local;
 in vec3 lightNormal;
-in float fog;
+in vec3 floorPos;
 flat in vec3 color;
 flat in vec2 surface;
 uniform bool hull;
-uniform vec3 ink, sky, cyan, iris, lidColor, white, stripe;
-uniform vec3 effect;
+uniform vec3 ink, cyan, iris, lidColor, white, stripe;
+uniform float safeLight;
 uniform vec3 eye, band;
 uniform vec2 look;
-uniform float wave;
 out vec4 result;
+
+float edge(float d) {
+  float r = max(.00001, .5 * fwidth(d));
+  return smoothstep(-r, r, d);
+}
+
+float line(float d, float radius) {
+  float r = max(.00001, .5 * fwidth(d));
+  return 1. - smoothstep(radius - r, radius + r, abs(d));
+}
 
 vec3 eyeball() {
   vec3 p = normalize(local);
-  if (p.y > .405 && p.y < .709) {
-    if (p.y < .444 || p.y > .675) return ink;
-    return p.y > .604 && p.y < .636 ? mix(band, white, .62) : band;
-  }
-  // The band stays tied at the back as the iris turns.
-  bool back = p.z < -.43 && p.y < -.25;
-  vec2 cheek = p.xy;
+  float x = abs(p.x);
+  float y = p.y + .37 + .09 * sign(p.x) + .12 * sin(7. * x);
+  float vein = max(line(x - .415, .145) * line(y, .016),
+                   line(x - .435, .055) * line(y + 1.06 * (x - .38), .012));
+  vec3 back = mix(color, vec3(.95,.35,.34), vein * edge(-.43 - p.z) * edge(-.25 - p.y));
   p.xz = mat2(look.x, look.y, -look.y, look.x) * p.xz;
-  if (p.z < .54) {
-    if (back) {
-      float x = abs(cheek.x);
-      float y = cheek.y + .37 + .09 * sign(cheek.x) + .12 * sin(7. * x);
-      if (x > .27 && x < .56 && abs(y) < .016 ||
-          x > .38 && x < .49 && abs(y + 1.06 * (x - .38)) < .012) return vec3(.95,.35,.34);
-    }
-    return color;
+  float z = p.z + .066 * eye.z;
+  vec3 front = mix(color, ink, edge(z - .69));
+  front = mix(front, iris, edge(z - .747) * edge(.922 + .031 * eye.z - p.z));
+  float shine = max(edge(.128 - distance(p.xy, vec2(.185,.22))),
+                    edge(.057 - distance(p.xy, vec2(-.15,-.09))));
+  front = mix(front, white, shine);
+  float gleam = max(edge(.617 - p.z), edge(p.x - .38) * edge(p.y - .14));
+  vec3 lensColor = mix(ink, mix(cyan, white, gleam), line(p.z - .64, .05));
+  front = mix(front, lensColor, eye.y * line(p.z - .6375, .0725));
+  float lid = p.y + .18 * p.x * p.x - 1.1 + 2.2 * eye.x;
+  front = mix(front, ink, edge(lid));
+  front = mix(front, lidColor, edge(lid - .055));
+  front = mix(front, ink, smoothstep(.90, .96, eye.x) * line(p.y + .23 - .24 * p.x * p.x, .033));
+  vec3 cloth = mix(band, white, .62 * line(p.y - .62, .016));
+  cloth = mix(ink, cloth, line(p.y - .5595, .1155));
+  return mix(mix(back, front, edge(p.z - .54)), cloth, line(p.y - .557, .152));
+}
+
+vec3 carpet(vec3 rgb) {
+  float fade = 1. - smoothstep(10., 29., floorPos.y);
+  float x = abs(local.x * 7.44);
+  float z = floorPos.z;
+  float tone;
+  if (surface.y == 5.) {
+    float stitch = edge(.31 - abs(fract(z * .55) - .5));
+    tone = max(line(x - 3.38, .024), stitch * line(x - 3.26, .035));
+  } else if (surface.y == 6.) {
+    float warp = edge(1.2 - abs(mod(x + 2.4, 4.8) - 2.4));
+    float weft = edge(3. - abs(mod(z, 12.) - 6.));
+    tone = .5 * (warp + weft);
+  } else {
+    float joint = mod(z + 3., 6.) - 3.;
+    tone = max(line(x - 2.4, .018), edge(.047 - abs(joint)));
   }
-  float edge = 1.1 - 2.2 * eye.x - .18 * p.x * p.x;
-  if (eye.x > .92 && abs(p.y + .23 - .24 * p.x * p.x) < .033) return ink;
-  if (p.y > edge) return p.y < edge + .055 ? ink : lidColor;
-  if (eye.y > .5 && p.y < .405 && p.z < .71 && p.z > .565) {
-    if (p.z < .59 || p.z > .69) return ink;
-    return p.z < .617 || (p.x > .38 && p.y > .14) ? white : cyan;
-  }
-  if (p.z < .69 - .066 * eye.z) return color;
-  if (distance(p.xy, vec2(.185,.22)) < .128 || distance(p.xy, vec2(-.15,-.09)) < .057) return white;
-  if (p.z < .747 - .066 * eye.z || p.z > .922 + .031 * eye.z) return ink;
-  return iris;
+  return rgb + vec3(.054 * tone * fade);
 }
 
 void main() {
   vec3 rgb = color;
   if (hull) rgb = ink;
-  else if (surface.y != 2. && surface.y != 4.) {
+  else if (surface.y >= 4.) {
+    if (surface.y >= 5.) rgb = carpet(rgb);
+    float side = surface.y == 5. || (surface.y == 4. && surface.x == 0.) ? -1. : 1.;
+    float patchX = side * floorPos.x + .087 * floorPos.y;
+    rgb += vec3(.031,.029,.025) * line(patchX - 6.3, 1.86);
+  } else if (surface.y != 2.) {
     if (surface.y == 1.) rgb = eyeball();
-    if (surface.y == 3. && cos(10. * atan(local.x, local.z)) < -.74) rgb = stripe;
-    if (dot(normalize(lightNormal), vec3(-.48,.73,-.49)) < .045) rgb *= .82;
+    if (surface.y == 3.) rgb = mix(rgb, stripe, edge(-.74 - cos(10. * atan(local.x, local.z + .00001))));
+    float shade = dot(normalize(lightNormal), vec3(-.48,.73,-.49));
+    rgb *= .82 + .18 * edge(shade - .045);
   }
-  if (surface.y == 2. && wave > -5.) {
-    rgb = mix(rgb, white, .18 * (1. - smoothstep(0., 3.6, abs(local.z - wave))));
-  }
-  rgb = mix(rgb, sky, fog);
-  rgb = mix(rgb, cyan, effect.x);
-  rgb *= 1. - mix(effect.y, effect.z, surface.x);
-  // Let the wall show through in the distance.
-  result = vec4(rgb, min(1., (1. - fog) * 5.));
+  if (surface.y < 4. && surface.x == 1. && !hull) rgb = mix(rgb, white, safeLight);
+  result = vec4(rgb, 1.);
 }`;
 
   const skyVertex = `#version 300 es
@@ -234,12 +262,9 @@ void main() {
   const skyFragment = `#version 300 es
 precision highp float;
 in vec3 color;
-uniform vec3 cyan;
-uniform vec3 effect;
-uniform float opacity;
 out vec4 result;
 void main() {
-  result = vec4(mix(color, cyan, effect.x) * (1. - effect.y), opacity);
+  result = vec4(color, 1.);
 }`;
 
   function program(gl, vs, fs) {
@@ -302,17 +327,17 @@ void main() {
     return lathe(profile, n);
   }
 
-  function rounded(radius) {
-    const m = new Mesh(), steps = radius ? 5 : 1, n = 4 * steps;
+  function rounded(radius, aspect = 1) {
+    const m = new Mesh(), steps = radius ? 9 : 1, n = 4 * steps;
     for (let i = 0; i < n; i++) {
       const side = Math.floor(i / steps);
       const a = PI / 2 * (side + (radius ? i % steps / (steps - 1) : .5));
       const nx = cos(a), ny = sin(a);
-      const x = (side === 0 || side === 3 ? 1 : -1) * (.5 - radius) + radius * nx;
+      const x = (side === 0 || side === 3 ? 1 : -1) * (.5 - radius / aspect) + radius * nx / aspect;
       const y = (side < 2 ? 1 : -1) * (.5 - radius) + radius * ny;
       for (const s of [-1, 1]) {
-        m.point(x, y, s * .5, 0, 0, s, nx, ny, s);
-        m.point(x, y, s * .5, nx, ny, 0, nx, ny, s);
+        m.point(x, y, s * .5, 0, 0, s, nx * aspect, ny, s);
+        m.point(x, y, s * .5, nx * aspect, ny, 0, nx * aspect, ny, s);
       }
       const j = i * 4, k = (i + 1) % n * 4;
       m.quad(j + 1, k + 1, k + 3, j + 3);
@@ -344,6 +369,33 @@ void main() {
       m.point(-sin(TAU * i / n) * r, cos(TAU * i / n) * r, 0, 0, 0, -1);
       m.indices.push(0, 1 + (i + 1) % n, 1 + i);
     }
+    return m;
+  }
+
+  function chevron() {
+    const m = new Mesh();
+    m.point(.27 - .15 * sqrt(2), 0, 0, 0, 0, -1);
+    for (const side of [1, -1]) {
+      for (let i = 0; i <= 10; i++) {
+        const a = PI * ((side > 0 ? 1.25 : -.25) - i / 10);
+        m.point(-.24 + .15 * cos(a), .51 * side + .15 * sin(a), 0, 0, 0, -1);
+      }
+      if (side > 0) m.point(.27 + .15 * sqrt(2), 0, 0, 0, 0, -1);
+    }
+    for (let i = 1; i < 23; i++) m.indices.push(0, i, i + 1);
+    return m;
+  }
+
+  function sleepZ() {
+    const m = new Mesh();
+    for (const y of [.5, .29, -.29, -.5]) {
+      for (const x of [-.45, .45]) m.point(x, y, 0, 0, 0, -1);
+    }
+    m.quad(0, 1, 3, 2);
+    m.quad(4, 5, 7, 6);
+    m.point(.16, .29, 0, 0, 0, -1);
+    m.point(-.16, -.29, 0, 0, 0, -1);
+    m.quad(8, 3, 9, 4);
     return m;
   }
 
@@ -449,13 +501,16 @@ void main() {
   function geometry() {
     const tube = [[-.5, 0], [-.5, .45], [-.46, .5], [.46, .5], [.5, .45], [.5, 0]];
     return {
-      road: new Batch(strip(8), 12), strip: new Batch(strip(), 64), blob: new Batch(disc(28), 384),
-      bud: new Batch(sphere(10), 768), ball: new Batch(sphere(16), 640), globe: new Batch(sphere(56), 96),
-      box: new Batch(rounded(0), 512), panel: new Batch(rounded(.105), 384),
-      tube: new Batch(lathe(tube, 16), 768), hoop: new Batch(ring(48, .033), 128),
+      road: new Batch(strip(8), 12), strip: new Batch(strip(), 64), blob: new Batch(disc(56), 512),
+      bud: new Batch(sphere(10), 768), ball: new Batch(sphere(20), 1024), globe: new Batch(sphere(56), 96),
+      box: new Batch(rounded(0), 1024), panel: new Batch(rounded(.105), 768),
+      board: new Batch(rounded(.23, 7.4 / 1.75), 8), chevron: new Batch(chevron(), 24),
+      sleepZ: new Batch(sleepZ(), 3),
+      tube: new Batch(lathe(tube, 24), 768), hoop: new Batch(ring(80, .033), 128),
       carrot: new Batch(lathe([[-.5, 0], [-.47, .09], [.31, .5], [.43, .48], [.5, .32], [.5, 0]], 16), 128),
-      onion: new Batch(lathe([[-.5, 0], [-.47, .25], [-.37, .41], [-.2, .49], [0, .5],
-        [.15, .45], [.31, .26], [.42, .1], [.5, .055], [.5, 0]], 32), 64),
+      onion: new Batch(lathe([[-.5, 0], [-.49, .17], [-.47, .25], [-.43, .335], [-.37, .41],
+        [-.29, .461], [-.2, .49], [-.1, .503], [0, .5], [.08, .482], [.15, .45],
+        [.23, .379], [.31, .26], [.42, .1], [.46, .067], [.5, .055], [.5, 0]], 48), 128),
       mound: new Batch(sphere(36), 256),
       contact: new Batch(lathe([[.045, 0], [.081, .19], [.175, .365], [.33, .485],
         [.35, .46], [.21, .345], [.119, .18], [.085, 0]], 36), 32),
@@ -493,29 +548,41 @@ void main() {
       if (!this.gl) throw new Error("Look Out needs WebGL 2.");
       this.m = geometry();
       const extra = LookOutProps.extra({ lathe, rounded, ring, disc, sphere, Mesh });
-      for (const name in extra) this.m[name] = new Batch(extra[name], 96);
+      for (const name in extra) this.m[name] = new Batch(extra[name], 256);
       this.glyph = letters.map(rows => new Batch(letter(rows), 256));
       this.batches = Object.values(this.m).concat(this.glyph);
-      this.wall = new Batch(disc(32), 64);
+      this.wall = new Batch(disc(64), 128);
       this.skirt = {};
       this.paint = new Float32Array(3);
-      this.lines = new Batch(disc(4), 32);
       this.stack = Array.from({ length: 10 }, () => new Float32Array(12));
       this.stack[0].set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
       this.level = this.actor = 0;
       this.camera = {};
-      this.palette = {};
-      for (const key in worlds[0]) this.palette[key] = worlds[0][key].slice();
-      this.sky = "#b3a1f7";
+      this.rooms = worlds.map(room => {
+        const palette = {};
+        for (const key in room) palette[key] = room[key].slice();
+        return palette;
+      });
+      this.palette = this.rooms[0];
+      this.light = new Float32Array(3);
+      this.trim = new Float32Array(3);
+      this.cut = false;
+      this.press = this.tuck = this.duck = 0;
+      this.sideHit = this.contact = this.struck = -1;
+      this.fallTime = this.dodge = 1;
+      this.rows = Array.from({ length: 256 }, () => ({ id: -1, item: null, z: 0, squash: 0, fall: false, lower: false }));
+      this.fallen = new Array(this.rows.length);
+      this.fallCount = 0;
+      this.corner = {};
       this.theme = -1;
       this.calm = 0;
       this.clock = this.motion = this.turn = this.sit = this.age = 0;
       this.idle = this.sway = 0;
       this.scene = "";
       this.crash = this.land = this.jump = this.save = 10;
-      this.whip = this.punch = this.wave = this.burst = this.broken = this.flight = 10;
+      this.whip = this.punch = this.burst = this.broken = this.flight = 10;
       this.chase = this.chaser = 0;  // how close the finger is, and its place across the road
-      this.signs = [];
+      this.signs = new Float64Array(64);
       this.meter = { x: .18, y: .05 };  // where the page shows the eaten carrots: from the middle and from the top, as a share of the picture
       this.bend = null;  // the last corner: its side, and where it was
       this.nudge = 0;
@@ -525,7 +592,8 @@ void main() {
       this.breakAt = 0;
       this.crumbs = new Float64Array(16 * 5);
       this.trail = Array.from({ length: 128 }, () => ({}));
-      this.visible = new Array(this.trail.length).fill(null);
+      this.visible = new Int32Array(256).fill(-1);
+      this.growth = new Float32Array(256);
       this.trailCount = 0;
       this.next = 0;
       this.lost = false;
@@ -541,12 +609,8 @@ void main() {
       this.background = program(gl, skyVertex, skyFragment);
       for (const b of this.batches) b.setup(gl);
       this.wall.setup(gl);
-      this.lines.setup(gl);
       gl.frontFace(gl.CW);
       gl.enable(gl.DEPTH_TEST);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(this.background.handle);
-      gl.uniform3fv(this.background.cyan, C.drops);
       gl.useProgram(this.solid.handle);
       gl.uniform3fv(this.solid.ink, C.ink);
       gl.uniform3fv(this.solid.cyan, C.drops);
@@ -576,11 +640,24 @@ void main() {
       }
       if (e.type === "turn") {
         const late = max(0, (this.lastDistance || 0) - e.z);
-        this.bend = { side: e.lane, at: e.z, late, age: this.reduced ? 1 : 0 };
+        this.bend = this.corner;
+        this.bend.side = e.lane;
+        this.bend.at = e.z;
+        this.bend.late = late;
+        this.bend.age = this.reduced ? 1 : 0;
       }
       if (e.type === "home") {
         this.chase = 0;
         this.bend = null;
+      }
+      if (e.type === "close") this.contact = e.id;
+      if (e.type === "saved") {
+        this.contact = e.id;
+        this.dodge = 0;
+      }
+      if (e.type === "crash" || e.type === "shield") {
+        this.struck = e.id;
+        this.breakRow = true;
       }
       if (this.reduced) return;
       switch (e.type) {
@@ -588,12 +665,11 @@ void main() {
         case "heal": this.burst = this.save = 0; break;
         case "fly": this.save = this.punch = this.jump = this.whip = this.flight = 0; break;
         case "stare": if (e.state === "held") this.burst = 0; break;
-        case "place": this.wave = 0; break;
         case "land": this.land = 0; break;
         case "jump": this.jump = 0; break;
         case "crash": this.crash = 0; break;
-        case "shield": this.save = 0; break;
-        case "saved": this.save = this.punch = 0; break;
+        case "shield":
+        case "saved": this.save = 0; break;
         case "carrot": {
           const i = this.next;
           this.crumbs[i] = .42;
@@ -689,20 +765,20 @@ void main() {
       const whip = max(0, 1 - this.whip * 3.5);
       // The tails blow away from the side the eye looks to, and their dark rim stays behind them.
       const drift = (still ? 0 : .37 * Math.tanh(r.vx / 14) * (1 - this.sit)) + .55 * this.lane * (1 - this.camera.face);
-      const rim = .027 * (1 - 2 * this.camera.face);
-      const lift = still ? 0 : -.036 * max(-10, r.vy) * (1 - this.sit);
-      this.push(0, .39, -.636);
+      const rim = .024 * (1 - 2 * this.camera.face);
+      const lift = still ? 0 : -.032 * max(-10, r.vy) * (1 - this.sit) * (1 - this.tuck);
+      this.push(0, .398, -.655);
       for (let side = -1; side <= 1; side += 2) {
         const cloth = side < 0 ? m.left : m.right;
-        const flutter = still ? 0 : (.13 + .33 * whip) * sin(phase * 1.43 + side) * (1 - this.sit);
+        const flutter = still ? 0 : (.094 + .22 * whip) * sin(phase * 1.43 + side) * (1 - this.sit);
         const roll = side * (lift + flutter + .23 * duck - .14 + .14 * side);
-        const yaw = side * .65 + drift;
+        const yaw = side * .59 + .76 * drift;
         this.push(0, 0, 0, roll, yaw, 0, .82 + .11 * side, 1, 1);
         this.part(cloth, C.ink, 0, -.008, rim, 1.045, 1.34, 1);
         this.part(cloth, C.carrot, 0, 0, 0, 1, 1, 1);
         this.pop();
       }
-      this.part(m.ball, C.carrot, 0, 0, -.029, .319, .265, .238, 2.9, -.31);
+      this.part(m.mound, C.carrot, 0, .012, -.106, .329, .264, .275, 2.8, -.29);
       this.pop();
     }
 
@@ -746,24 +822,31 @@ void main() {
     }
 
     runner(r, phase) {
-      const sit = this.sit, duck = clamp(r.duck) * (1 - sit), height = r.y * (1 - smooth(clamp(sit * 2.5)));
+      const sit = this.sit, tuck = this.tuck, duck = this.duck * (1 - sit) * (1 - tuck);
+      const hop = (this.reduced ? 1.19 : 1.63) * sin(PI * tuck);
+      const height = r.y * (1 - smooth(clamp(sit * 2.5))) * (1 - tuck) + .212 * tuck + hop;
       const air = clamp(height * 3), step = 1 - max(air, duck, sit);
       const bounce = mix(.072 * sin(phase) ** 2, .037 * this.sway ** 2, this.idle) * step;
       const land = max(0, 1 - this.land * 5), jump = max(0, 1 - this.jump * 5);
-      const squash = (.19 * land - .115 * jump - .055 * air) * (1 - duck);
+      const squash = (.19 * land - .115 * jump - .055 * air + .077 * smooth(this.press)) * (1 - duck) * (1 - tuck);
       const wide = 1 + .6 * squash + .145 * duck;
       const tall = 1 - squash - .49 * duck;
       const y = mix(mix(1.193 + bounce - .49 * squash, .455, duck), .728, sit);
-      const lean = this.reduced ? 0 : Math.tanh(r.vx / 12 + this.nudge) * (1 - sit);
-      const x = r.x + this.nudge;
+      const lean = this.reduced ? 0 : Math.tanh(r.vx / 12 + this.nudge) * (1 - sit) * (1 - tuck);
+      const x = this.runnerX * (1 - smooth(tuck));
       const roll = mix(.057 * sin(phase), -.073 * this.sway, this.idle) * step - .245 * lean
         + sit * .08 + .34 * sin(21 * this.crash) * max(0, 1 - 2 * this.crash);
       const round = this.camera.round;
       this.shadow(x, 0, round * (1.64 + .35 * duck - .19 * air), 1.26 + duck);
       this.actor = 1;
-      this.push(x, height, 0, 0, 0, 0, round, 1, 1);
-      this.leg(-1, phase, bounce, duck, air);
-      this.leg(1, phase + PI, bounce, duck, air);
+      this.push(x, height, 0, 0, 0, 0, round, 1, 1 - .12 * smooth(this.press));
+      const fold = smooth(clamp((tuck - .58) / .34));
+      if (fold < 1) {
+        this.push(0, .98 * fold, 0, 0, 0, 0, 1, 1 - .7 * fold, 1 - .7 * fold);
+        this.leg(-1, phase, bounce, duck, air);
+        this.leg(1, phase + PI, bounce, duck, air);
+        this.pop();
+      }
       const tremble = this.staring && !this.reduced ? .019 * sin(this.clock * 47) : 0;
       this.push(.133 * lean + tremble + .119 * this.sway * this.idle, y, -.09 * duck, roll + tremble, 0, 0, wide, tall, 1);
       this.headband(r, phase, duck);
@@ -783,8 +866,7 @@ void main() {
       const t = this.sit, breath = this.reduced ? 0 : .028 * sin(this.age * 2.4);
       LookOutProps.bed(this, 0);
       this.actor = 1;
-      const hop = this.reduced ? 0 : .68 * sin(PI * t);
-      this.push(r.x * (1 - t), mix(1.193 + r.y, 1.405 + breath, t) + hop, -.09 * t,
+      this.push(0, 1.405 + breath * t, -.09 * t,
         -.12 * t, 0, -.185 * t, this.camera.round, 1 + breath, 1);
       this.headband(r, 0, 0);
       this.part(this.m.globe, C.paper, 0, 0, 0, 1.474, 1.474, 1.474, 3.7, 0, 0, 0, 1);
@@ -796,7 +878,7 @@ void main() {
           if (!this.reduced && elapsed <= 0) break;
           const rise = this.reduced ? (i + .5) / 3 : elapsed % 1;
           const size = (.14 + .12 * rise) * smooth(clamp(min(rise, 1 - rise) * 7));
-          this.part(this.glyph[5], C.paper, .55 + .42 * rise + .07 * sin(9 * rise),
+          this.part(this.m.sleepZ, C.paper, .55 + .42 * rise + .07 * sin(9 * rise),
             2.01 + .91 * rise, -.45, size, size, 1, 0, .16 * cos(9 * rise), 0, 0, 2);
         }
         this.pop();
@@ -819,7 +901,7 @@ void main() {
         this.part(m.box, C.ink, -side * .035, -.086, side * .094, .076, .019, .022);
       }
       for (let i = -1; i <= 1; i++) {
-        this.part(m.ball, C.leaf, .089 * i, .331 - .031 * abs(i), .032 * i, .094, .26, .092, 2, -.71 * i);
+        this.part(m.bud, C.leaf, .089 * i, .331 - .031 * abs(i), .032 * i, .094, .26, .092, 2, -.71 * i);
       }
       this.pop();
       this.pop();
@@ -843,7 +925,7 @@ void main() {
       this.part(m.globe, C.paper, 0, 0, 0, 1.38, .86, .24, 3);
       this.push(.115 * side, 0, -.118);
       const round = this.camera.round;
-      this.part(m.ball, C.iris, 0, 0, 0, .72 * round, .72, .083, 2.5);
+      this.part(m.mound, C.iris, 0, 0, 0, .72 * round, .72, .083, 2.5);
       this.part(m.ball, C.ink, 0, 0, -.039, .39 * round, .39, .067);
       this.part(m.ball, C.glint, -.091 * round, .109, -.076, .146 * round, .146, .036);
       this.pop();
@@ -885,7 +967,8 @@ void main() {
           if (z > horizon || item.z >= high || count === this.trail.length) break;
           if (item.z < low) continue;
           if (item.taken || z < -1 || (item.kind !== "carrot" && item.kind !== "gold")) continue;
-          if (this.visible.includes(item) !== (pass === 0)) continue;
+          const slot = item.id & 255;
+          if ((this.visible[slot] === item.id) !== (pass === 0)) continue;
           const spot = this.trail[count];
           const y = item.kind === "gold" ? .82 + (item.y - .82) * min(1, .105 / (p.fy * (1 + .09 * max(0, z)))) : item.y;
           const w = screen(p, m[0] * item.x + m[2] * z + m[3] - p.x, y, m[8] * item.x + m[10] * z + m[11], spot);
@@ -904,12 +987,139 @@ void main() {
           if (!fits) continue;
           spot.item = item;
           count++;
-          const t = this.motion * 3.4 + item.z * .413;
+          // Gaps in the trail open up as the camera rounds a corner.
+          const growth = this.growth[slot] = this.settled ? 1 : min(1, (pass ? 0 : this.growth[slot]) + this.dt * 9);
+          const sink = this.sink(z);
+          if (growth <= 0 || sink > y + .55) continue;
+          const t = this.reduced ? item.z : this.motion * 3.4 + item.z * .413;
           const gold = this.broken < 1 && item.z > this.breakAt + this.broken * 84 && this.fadingGold.includes(item.id);
-          this.carrot(item.x, y, z, t, size, item.kind === "gold" || gold);
+          this.push(0, -sink, 0);
+          this.carrot(item.x, y, z, t, size * smooth(growth), item.kind === "gold" || gold);
+          this.pop();
         }
       }
       this.trailCount = count;
+    }
+
+    // Keep the last pose. The world can also clear rows farther down the road on impact.
+    knockDown(world) {
+      this.breakRow = false;
+      this.fallTime = 0;
+      this.fallCount = 0;
+      const hit = this.rows[this.struck & 255];
+      this.wallAt = hit.id === this.struck && hit.item.kind === "wall" ? hit.item.z : -Infinity;
+      for (let i = 0; i < this.rows.length; i++) {
+        const row = this.rows[i], item = row.item;
+        if (!item || row.fall || row.lower || item.kind === "wall" || row.z < -3 || item.z + item.length < world.distance - 4) continue;
+        const same = hit.id === this.struck && abs(item.z - hit.item.z) < .4;
+        if (!same && world.items.includes(item)) continue;
+        row.fall = true;
+        this.fallen[this.fallCount++] = row;
+      }
+    }
+
+    obstacle(item, z, squash, tumble = 0) {
+      const x = item.x, v = item.variant, finger = item.kind === "finger";
+      const mid = z + item.length / 2;
+      const sink = this.sink(z);
+      if (sink > (finger ? 6 : 3)) return;
+      if (finger) {
+        this.poke(x, mid, v, 1.4 - z / this.pace, 2.8 * sink + 17 * tumble * tumble, squash);
+        return;
+      }
+      const pitch = this.reduced ? 0 : 1.51 * smooth(tumble);
+      const height = 1 - squash;
+      const down = !tumble ? 0 : this.reduced ? smooth(tumble) : tumble ** 10;
+      const pivot = max(0, z);
+      this.push(0, -sink - 2.7 * down + pivot * sin(pitch),
+        pivot * (1 - cos(pitch)) + .65 * tumble, 0, 0, pitch, 1, height, 1);
+      if (item.kind === "chart") LookOutProps.block(this, x, z, item.length, v, item.place);
+      else if (item.kind === "onion") LookOutProps.hurdle(this, x, mid, v, item.place);
+      else LookOutProps.beam(this, x, item.y, mid, item.place);
+      this.pop();
+    }
+
+    // Brake a whole row together. Let it go once the eye actually clears it.
+    contactRow(world) {
+      const r = world.runner;
+      this.stopAt = -Infinity;
+      this.runnerX = r.x + this.nudge;
+      // A sideways hit halfway down a long row has no front face to brake against.
+      if (this.sideHit >= 0) {
+        const row = this.rows[this.sideHit & 255];
+        const release = row.fall ? smooth(clamp((this.fallTime - .2) / .22)) : 0;
+        const dx = (this.runnerX - this.sideLimit) * this.sideDir;
+        if (row.id !== this.sideHit || dx > 0 || release === 1 || row.z + row.item.length < -.6) {
+          this.sideHit = -1;
+        } else this.runnerX = mix(this.sideLimit, this.runnerX, release);
+      }
+      for (let i = 0; i < world.items.length; i++) {
+        const item = world.items[i], z = item.z - world.distance;
+        if (z > 3) break;
+        if (!item.length || item.kind === "wall") continue;
+        const row = this.rows[item.id & 255];
+        if (row.id === item.id && row.fall) continue;
+        if (world.phase === "close" && this.contact !== item.id) continue;
+        // Protection can wear off partway through a long row.
+        if (r.safe && z + item.length < this.protectedDistance) continue;
+        if (item.kind === "chart" && !item.passed && row.id === item.id && row.z < .72 &&
+            this.sideHit < 0 && r.lane === item.lane && abs(this.runnerX - item.x) < 1.84) {
+          this.sideDir = this.runnerX < item.x ? -1 : 1;
+          this.sideLimit = item.x + this.sideDir * (1.03 + .89 * this.camera.round);
+          this.runnerX = this.sideLimit;
+          this.sideHit = item.id;
+        }
+        const hit = this.contact === item.id;
+        const held = hit && world.phase === "close";
+        if (!held) {
+          const braking = row.id === item.id && row.z > .7;
+          if ((!hit || this.dodge > .25) && (item.passed || (z < -.22 && !braking))) continue;
+          if (abs(r.x + this.nudge - item.x) > 1.75) continue;
+          if (item.kind === "mascara" && this.duck > .94 && r.y === 0) continue;
+          if (item.kind === "onion" && r.y > 1.24) continue;
+        }
+        this.stopAt = item.z;
+        const clearance = (item.kind === "chart" && item.place ? 1.18 : item.kind === "finger" ? 1.17 : .89)
+          + (r.shield ? .31 : 0);
+        const gap = max(0, z - clearance + 1);
+        this.stopOffset = gap < 2 ? clearance + gap * gap * .25 - z : 0;
+        break;
+      }
+    }
+
+    obstacleRow(world, item, z) {
+      const row = this.rows[item.id & 255];
+      const known = row.id === item.id;
+      if (!known) {
+        row.item = item;
+        row.id = item.id;
+        row.lower = row.fall = false;
+      }
+      if (row.fall || item.kind === "wall") return;
+      const stopped = abs(item.z - this.stopAt) < .4;
+      let target = stopped ? z + this.stopOffset : z;
+      if (known) {
+        // Catch up smoothly after a late save without reversing a passing row.
+        const saved = this.rows[this.contact & 255];
+        const easing = this.dodge < .5 && saved.id === this.contact && abs(saved.item.z - item.z) < .4;
+        const step = easing && row.z > -1 ? 13 * this.dt : this.travel + 6 * this.dt;
+        target = min(row.z, max(target, row.z - step));
+      }
+      row.z = target;
+      row.squash = stopped ? .069 * smooth(this.press) : max(0, (known ? row.squash : 0) - this.dt * .49);
+      const clear = world.runner.safe && z + item.length < this.protectedDistance;
+      if (clear && abs(this.runnerX - item.x) < 1.74 && target < 3) row.lower = true;
+      if (row.lower) {
+        const down = smooth(clamp((3 - target) / 2.25));
+        if (down === 1) return;
+        this.push(0, (item.kind === "finger" ? 18 : -3) * down, 0);
+      }
+      this.obstacle(item, target, row.squash);
+      if (row.lower) this.pop();
+    }
+
+    sink(z) {
+      return 7.5 * smooth(clamp((z - 30) / 18)) + this.reveal;
     }
 
     /** Draws the road piece by piece. Each corner turns everything behind it by a quarter. */
@@ -918,19 +1128,32 @@ void main() {
       const passed = bend && now - bend.at < 24;
       // The next doorway also divides the objects on the table.
       this.doorZ = Infinity;
-      this.signs.length = 0;  // side and distance of each, so that nothing stands in front of them
+      this.tuck = 0;
+      this.signCount = 0;  // side and distance of each, so that nothing stands in front of them
       for (let i = 0; i < world.items.length; i++) {
         const item = world.items[i];
-        if (item.kind === "decoy") this.signs.push(item.lane, item.z - now);
-        if (item.kind === "door" && item.z >= now && this.doorZ === Infinity) {
+        if (item.kind === "bed" && this.scene === "run") {
+          this.tuck = clamp(1 - (item.z - now) / (.4 * this.pace));
+        }
+        if (item.kind === "decoy") {
+          this.signs[this.signCount++] = item.lane;
+          this.signs[this.signCount++] = item.z - now;
+        }
+        if (item.kind === "door" && !back && this.doorZ === Infinity) {
           this.doorZ = item.z - now;
           this.beyond = item.variant;
         }
       }
+      this.before = this.doorZ === Infinity ? this.theme : this.beyond - 1;
+      this.ground(-64, min(64, this.doorZ), this.before);
+      if (this.doorZ < 64) this.ground(this.doorZ, 64, this.beyond);
       this.gold.fill(-1);
       this.goldCount = 0;
-      for (let i = 0; i < this.trailCount; i++) this.visible[i] = this.trail[i].item;
-      this.visible.fill(null, this.trailCount);
+      this.visible.fill(-1);
+      for (let i = 0; i < this.trailCount; i++) {
+        const id = this.trail[i].item.id;
+        this.visible[id & 255] = id;
+      }
       this.trailCount = 0;
       this.level = 0;
       if (passed) {
@@ -939,7 +1162,7 @@ void main() {
         const a = 1 - cos(swing), b = sin(swing);
         this.push(bend.side * (INNER * a + bend.late * b), 0, INNER * b - bend.late * a, 0, bend.side * swing);
         this.push(0, 0, z - INNER, 0, -bend.side * PI / 2);
-        this.junction(bend.side);
+        this.junction(bend.side, z, bend.late);
         this.surface(-40, -EDGE);
         this.pop();
       }
@@ -951,7 +1174,7 @@ void main() {
         const z = corner.z - now, side = corner.lane;
         this.piece(world, from, z + INNER - EDGE, low, corner.z);
         this.push(0, 0, z + INNER);
-        this.junction(side);
+        this.junction(side, z, max(0, -z));
         this.pop();
         this.push(side * (INNER - z), 0, z + INNER, 0, side * PI / 2);
         from = z - INNER + EDGE; low = corner.z;
@@ -961,17 +1184,33 @@ void main() {
     }
 
     piece(world, from, to, low, high) {
-      if (to > from) this.surface(from, to);
+      if (from < this.doorZ && to > from) this.surface(from, min(to, this.doorZ), this.before);
+      if (to > this.doorZ && to > from) this.surface(max(from, this.doorZ), to, this.beyond);
+      if (this.doorZ > from && this.doorZ < to && this.doorZ < horizon) {
+        this.part(this.m.box, this.rooms[this.beyond].seam, 0, .006, this.doorZ, 9.15, .012, .36, 0, 0, 0, 0, 2);
+      }
       this.verges(world.distance, from, to);
+      if (this.fallTime < .52) {
+        for (let i = 0; i < this.fallCount; i++) {
+          const row = this.fallen[i];
+          if (row.item.z >= low && row.item.z < high) {
+            this.obstacle(row.item, row.z, row.squash, this.fallTime / .52);
+          }
+        }
+      }
       if (this.turn > .92 || this.scene === "home") return;
       const best = this.best - world.distance;
-      if (this.best && best > from && best < min(to, 62) && this.best >= low && this.best < high) this.record(best);
+      if (this.best && best > from && best < min(to, horizon) && this.best >= low && this.best < high) {
+        this.push(0, -this.sink(best), 0);
+        this.record(best);
+        this.pop();
+      }
       this.items(world, low, high);
       this.trailItems(world, low, high);
     }
 
     /** The place where two roads meet, seen on the way in, with a sign at its end. */
-    junction(side) {
+    junction(side, z, late) {
       const m = this.m;
       this.part(m.road, this.palette.road, 0, 0, 0, 2 * EDGE, 1, 2 * EDGE / 128, 0, 0, 0, 0, 2);
       const kerb = 2 * EDGE / 128;
@@ -985,17 +1224,18 @@ void main() {
       this.pop();
       // At the end of a run the camera stands behind the sign.
       if (this.turn > .92) return;
-      this.push(0, 0, EDGE + 1.1);
+      const fall = abs(this.lastDistance + z + 2.2 - this.wallAt) < .01 ? clamp(this.fallTime / .52) : 0;
+      if (fall === 1 || z > horizon) return;
+      const shift = 3.74 * smooth(clamp(late / 2.26)) - max(0, late - 2.26);
+      this.push(0, -this.sink(z) - 3 * (this.reduced ? smooth(fall) : fall ** 9), EDGE + 1.1 - shift, 0, 0,
+        this.reduced ? 0 : 1.48 * fall, 1, 1 - .05 * this.press, 1);
       this.shadow(0, 0, 7.4, 1.1);
       for (let i = -1; i <= 1; i += 2) this.part(m.tube, C.ink, 2.6 * i, .5, .1, .24, 1, .24);
-      this.part(m.panel, C.red, 0, 1.6, 0, 7.4, 1.75, .2, 4);
-      // Chevrons: two bars each. They light up one after the other towards the side to look to.
-      const beat = this.reduced ? -1 : Math.floor(this.motion * 5) % 4;
+      this.part(m.board, C.red, 0, 1.6, 0, 7.4, 1.75, .2, 4);
+      const beat = this.reduced ? -1 : Math.floor(this.motion * 4) % 4;
       for (let i = -1; i <= 1; i++) {
         const color = i * side + 1 === beat ? C.gold : C.paper;
-        for (let half = -1; half <= 1; half += 2) {
-          this.part(m.box, color, 2.2 * i, 1.6 + half * .25, -.12, .82, .3, .04, 0, -side * half * PI / 4);
-        }
+        this.part(m.chevron, color, 2.2 * i, 1.6, -.114, 1, 1, 1, 0, side < 0 ? PI : 0, 0, 0, 2);
       }
       this.pop();
     }
@@ -1012,27 +1252,33 @@ void main() {
       const items = world.items;
       for (let i = 0; i < items.length; i++) {
         const item = items[i], z = item.z - world.distance;
-        if (z > 62 || item.z >= high) break;
-        if (item.taken || z + item.length < -4 || item.z < low) continue;
+        if (z > horizon || item.z >= high) break;
+        if (item.taken || item.z < low) continue;
+        if (z + item.length < -4) {
+          const row = this.rows[item.id & 255];
+          if (!item.length || row.id !== item.id || row.z + item.length < -4) continue;
+        }
+        if (item.length) {
+          this.obstacleRow(world, item, z);
+          continue;
+        }
+        if (item.kind === "carrot" || item.kind === "turn") continue;
         const x = item.x, y = item.y, v = item.variant;
+        this.push(0, -this.sink(z), 0);
         switch (item.kind) {
           case "door": LookOutProps.door(this, z, v); break;
           case "bed": LookOutProps.bed(this, z); break;
-          case "chart": LookOutProps.block(this, x, z, item.length, v, item.place); break;
-          case "finger": this.poke(x, z + item.length / 2, v, 1.4 - z * world.slow / world.speed); break;
-          case "onion": LookOutProps.hurdle(this, x, z + item.length / 2, v, item.place); break;
-          case "mascara": LookOutProps.beam(this, x, y, z + item.length / 2, item.place); break;
           case "decoy": this.sign(x, z, item.lane, v); break;
           case "gate": this.gate(z, v); break;
           case "sponge": LookOutProps.bouncer(this, x, z, abs(z) < 3 ? clamp(1 - this.flight / .3) : 0); break;
           case "gold": this.gold[this.goldCount++] = item.id; break;
           case "drops": {
-            const t = this.motion * 3.4 + item.z * .413;
+            const t = this.reduced ? 0 : this.motion * 3.4 + item.z * .413;
             this.bottle(x, y + .089 * sin(t), z, t);
             break;
           }
           case "shades": {
-            const t = this.motion * 3.4 + item.z * .413;
+            const t = this.reduced ? 0 : this.motion * 3.4 + item.z * .413;
             this.shadow(x, z, 1.46, .56);
             this.push(x, y + .089 * sin(t), z, .083 * sin(t), PI + .29 * sin(t * .74), 0, this.camera.round, 1, 1);
             this.glasses(false);
@@ -1040,20 +1286,25 @@ void main() {
             break;
           }
         }
+        this.pop();
       }
     }
 
     verge(side, index, z) {
       if (abs(z - this.doorZ) < 2) return;
-      for (let i = 0; i < this.signs.length; i += 2) if (this.signs[i] === side && abs(this.signs[i + 1] - z) < 3.5) return;
+      for (let i = 0; i < this.signCount; i += 2) if (this.signs[i] === side && abs(this.signs[i + 1] - z) < 3.5) return;
       const seed = index * 13 + side, r = hash(seed);
       const tall = r > .61, x = side * ((tall ? 5.5 : 4.84) + .78 * hash(seed + 2));
       const p = this.camera, at = this.stack[this.level];
       const ahead = (at[8] * x + at[10] * z + at[11]) * p.right + (at[0] * x + at[2] * z + at[3] - p.x) * p.side;
-      if (ahead < 0 || ahead > 53) return;
-      const place = z >= this.doorZ ? this.beyond : this.theme;
+      if (ahead < -5 || z > horizon || this.sink(z) > 4.3) return;
+      const place = z >= this.doorZ ? this.beyond : this.before;
+      this.palette = this.rooms[place];
+      this.push(0, -this.sink(z), 0);
       if (tall) LookOutProps.tall(this, x, z, side, (r - .61) / .39, place);
       else LookOutProps.low(this, x, z, side, r / .61, place);
+      this.pop();
+      this.palette = this.rooms[this.theme];
     }
 
     gate(z, end) {
@@ -1072,13 +1323,21 @@ void main() {
       }
     }
 
-    surface(from, to) {
-      const m = this.m, z = (from + to) / 2, d = (to - from) / 128;
-      this.part(m.road, this.palette.road, 0, 0, z, 7.44, 1, d, 0, 0, 0, 0, 2);
+    ground(from, to, room) {
+      this.actor = room;
+      this.part(this.m.strip, this.rooms[room].ground, 0, -.012, (from + to) / 2, 144, 1, (to - from) / 128, 0, 0, 0, 0, 4);
+      this.actor = 0;
+    }
+
+    surface(from, to, room = this.theme) {
+      const m = this.m, z = (from + to) / 2, d = (to - from) / 128, palette = this.rooms[room];
+      this.actor = (this.lastDistance + z) % 132;
+      this.part(m.road, palette.road, 0, 0, z, 7.44, 1, d, 0, 0, 0, 0, 5 + room);
+      this.actor = 0;
       for (let side = -1; side <= 1; side += 2) {
-        this.part(m.strip, this.palette.seam, side * 1.2, .004, z, .062, 1, d, 0, 0, 0, 0, 2);
-        this.part(m.strip, this.palette.seam, side * 3.612, .004, z, .143, 1, d, 0, 0, 0, 0, 2);
-        this.part(m.strip, this.palette.bush, side * 3.706, .005, z, .054, 1, d, 0, 0, 0, 0, 2);
+        this.part(m.strip, palette.seam, side * 1.2, .004, z, .067, 1, d, 0, 0, 0, 0, 2);
+        this.part(m.strip, palette.seam, side * 3.59, .004, z, .171, 1, d, 0, 0, 0, 0, 2);
+        this.part(m.strip, palette.bush, side * 3.697, .005, z, .064, 1, d, 0, 0, 0, 0, 2);
       }
     }
 
@@ -1110,10 +1369,10 @@ void main() {
 
     finger(world, scene, dt) {
       const r = world.runner, still = this.reduced, round = this.camera.round;
-      const hunting = scene === "run" && world.phase === "run" && !world.lesson;
+      const hunting = scene === "run" && !world.lesson;
       const close = !hunting ? 0 : r.hurt < 1.5 || world.time < 1.9 ? 1 : world.lives === 1 ? .93 : 0;
       this.chase = mix(this.chase, close, 1 - Math.exp(-dt * (close ? 7 : 2.6)));
-      this.chaser = mix(this.chaser, r.x, 1 - Math.exp(-dt * 5));
+      this.chaser = mix(this.chaser, this.runnerX, 1 - Math.exp(-dt * 5));
       if (scene === "front" && this.idle > .01) {
         const reach = still ? .7 : .5 + .5 * sin(this.clock * 2.3);
         const shake = still ? 0 : .019 * sin(this.clock * 38);
@@ -1142,18 +1401,18 @@ void main() {
     }
 
     /** A finger that hovers over a lane and stabs the road 1.2 s before the runner gets there. */
-    poke(x, z, v, since) {
+    poke(x, z, v, since, rise, squash) {
       const m = this.m, down = this.reduced ? 1 : clamp(since / .2) ** 2;
       const bob = .22 * sin(this.motion * 5 + v) * (1 - down), lean = x < 0 || (!x && v % 2) ? -1 : 1;
       const jolt = this.reduced ? 0 : .16 * max(0, 1 - abs(since - .27) / .07);
-      const lift = 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
-      this.shadow(x, z, 1.2 + .9 * down, .8 + .5 * down);
+      const lift = rise + 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
+      if (lift < 1) this.shadow(x, z, (1.2 + .9 * down) * (1 - lift), (.8 + .5 * down) * (1 - lift));
       // A target shows from far which lane to leave.
       for (let i = 0; lift < 1 && i < 3; i++) {
         const size = (2.1 - .68 * i) * (1 - lift);
         this.part(m.blob, i % 2 ? C.paper : C.red, x, .016 + .007 * i, z, size, 1.25 * size, 1, 0, 0, 0, PI / 2, 2);
       }
-      this.push(x, .64 + mix(1.35 + bob, jolt, down) + lift, z, 0, PI);
+      this.push(x, .64 + mix(1.35 + bob, jolt, down) + lift, z, 0, PI, 0, 1, 1 - squash, 1);
       this.push(0, 0, 0, .1 * lean, 0, PI / 2, 1.75, 1.75, 1.75);
       this.digit(10, true);
       this.pop();
@@ -1197,7 +1456,7 @@ void main() {
     }
 
     effects(world, dt) {
-      const r = world.runner, x = r.x, y = r.y + 1, m = this.m;
+      const r = world.runner, x = this.runnerX, y = r.y + 1, m = this.m;
       const p = this.camera;
       for (let i = 0; i < this.crumbs.length; i += 5) {
         if (this.crumbs[i] <= 0) continue;
@@ -1232,13 +1491,13 @@ void main() {
         const t = this.save / .39, size = .74 + 2.61 * t;
         this.part(m.hoop, C.paper, x, y - .43 * t, 0, size, size, 1.56, 1.7, 0, 0, PI / 2);
       }
-      if (this.crash < .58 && this.scene === "run") {
-        const t = this.crash / .58;
+      if (r.safe > 0 && this.scene === "run" && !this.reduced) {
+        const t = smooth(clamp(r.safe * 3.2));
         for (let i = 0; i < 5; i++) {
-          const a = this.clock * 3 + i * TAU / 5;
-          const u = x + cos(a) * (.52 + t);
-          const v = y + .62 + t * (.86 + sin(a)) - .59 * t * t;
-          const size = .291 * (1 - t);
+          const a = this.clock * 2.75 + i * TAU / 5;
+          const u = x + p.round * cos(a) * 1.03;
+          const v = y + .94 + .088 * sin(a);
+          const size = .216 * t;
           this.part(m.star, C.ink, u, v, .445 * sin(a), size * 1.32, size * 1.32, 1, 0, a, this.turn);
           this.part(m.star, C.sign, u - .011 * this.camera.side, v, .445 * sin(a) - .011 * this.camera.right,
             size, size, 1, 0, a, this.turn, 0, 2);
@@ -1255,17 +1514,25 @@ void main() {
       this.part(this.wall, color, x, y, 0, w, h, 1);
     }
 
+    rail(x, y, w, h, roll = 0) {
+      this.push(x, y, 0, roll);
+      this.rect(0, 0, w - h, h);
+      this.oval((w - h) / 2, 0, h, h);
+      this.oval((h - w) / 2, 0, h, h);
+      this.pop();
+    }
+
     shelf() {
       const sky = this.palette.sky;
-      this.rect(0, -.091, .6, .027);
+      this.rail(0, -.091, .6, .025);
       for (let pair = -1; pair <= 1; pair += 2) {
         const x = pair * .136;
-        this.rect(x, -.011, .225, .019);
+        this.rail(x, -.011, .226, .014);
         this.rect(x, -.138, .023, .079);
         for (let i = -1; i <= 1; i += 2) {
           const u = x + i * .057;
-          this.oval(u, -.03, .105, .095);
-          this.oval(u, -.03, .074, .066, sky);
+          this.oval(u, -.03, .106, .098);
+          this.oval(u, -.03, .08, .072, sky);
         }
       }
     }
@@ -1278,7 +1545,7 @@ void main() {
         this.rect(x, y, .2, .264, sky);
         this.oval(x, y + .032, .163, .103);
         this.oval(x, y + .032, .071, .071, sky);
-        this.rect(x, y - .068, .122, .014);
+        this.rail(x, y - .068, .122, .014);
       }
     }
 
@@ -1286,22 +1553,22 @@ void main() {
       const sky = this.palette.sky;
       this.rect(0, 0, .502, .36);
       this.rect(0, 0, .448, .309, sky);
-      this.rect(0, -.181, .576, .029);
+      this.rail(0, -.181, .576, .029);
       if (bath) {
         this.oval(.111, .034, .142, .142);
         this.oval(.146, .061, .132, .132, sky);
       } else {
-        this.oval(-.114, -.116, .166, .166);
-        this.rect(0, -.207, .38, .023, sky);
+        this.oval(-.114, -.112, .151, .151);
+        this.rect(0, -.18, .377, .045);
       }
       this.rect(0, 0, .021, .329);
     }
 
     pans() {
-      this.rect(0, .181, .567, .024);
+      this.rail(0, .181, .567, .024);
       for (let i = -1; i <= 1; i += 2) {
         const x = i * .125, y = -.067 + .029 * i, d = .206 - .031 * i;
-        this.rect(x, (y + .18) / 2, .04, .185 - y);
+        this.rail(x, (y + .18) / 2, .205 - y, .032, PI / 2);
         this.oval(x, y, d, d);
         this.oval(x, y, d * .77, d * .77, this.palette.sky);
         this.oval(x, y, d * .7, d * .7);
@@ -1311,23 +1578,56 @@ void main() {
     mirror() {
       this.oval(0, 0, .39, .39);
       this.oval(0, 0, .336, .336, this.palette.sky);
-      this.rect(-.046, .033, .03, .195, this.paint, -.55);
-      this.rect(.024, .028, .015, .105, this.paint, -.55);
+      this.rail(-.046, .033, .195, .026, 1.02);
+      this.rail(.024, .028, .105, .014, 1.02);
     }
 
-    backdrop(speed) {
+    details(room, floor, aspect) {
+      const time = this.clock;
+      const x = (room ? .89 : -.89) * aspect;
+      if (room === 1 && aspect > 1.3) {
+        this.oval(x + .063, floor + .091, .068, .061);
+        this.oval(x + .063, floor + .091, .04, .036, this.palette.sky);
+        this.rect(x, floor + .088, .114, .102);
+        this.oval(x, floor + .042, .114, .033);
+      }
+      if (aspect <= 1.3 || this.reduced) return;
+      for (let i = 0; i < 4; i++) {
+        const t = (time * (room === 1 ? .34 : .11) + i * .25) % 1;
+        const size = sin(PI * t);
+        if (size < .01) continue;
+        const u = x + .018 * sin(8 * t + i) + (room === 1 ? 0 : .19 * (hash(i) - .5));
+        if (room === 1) {
+          this.oval(u, floor + .15 + .16 * t, size * .025, size * .053);
+        } else if (room === 2) {
+          const y = floor + .065 + .3 * t, d = (.042 + .043 * hash(i + 9)) * size;
+          this.oval(u, y, d, d);
+          this.oval(u, y, d * .77, d * .77, this.light);
+          this.oval(u - .17 * d, y + .18 * d, .18 * d, .18 * d);
+        } else {
+          this.oval(u, floor + .061 + .32 * t, .021 * size, .021 * size);
+        }
+      }
+    }
+
+    backdrop(room) {
+      this.palette = this.rooms[room];
       const p = this.camera, aspect = this.width / this.height, sky = this.palette.sky;
       screen(p, p.side * horizon, 0, p.right * horizon, this.skirt);
       const floor = 1 - 2 * this.skirt.y;
-      const drift = .04 * min(aspect, 1) * sin((this.reduced ? 0 : .18 * this.clock) + this.turn);
-      const room = this.fade < .5 ? this.oldTheme : this.theme;
-      const light = smooth(abs(2 * this.fade - 1));
-      for (let i = 0; i < 3; i++) this.paint[i] = mix(sky[i], this.palette.cloud[i], light);
+      const drift = .025 * min(aspect, 1) * sin(this.turn);
+      for (let i = 0; i < 3; i++) {
+        this.paint[i] = this.palette.cloud[i];
+        this.light[i] = mix(sky[i], this.paint[i], .33);
+        this.trim[i] = mix(sky[i], this.palette.ground[i], .15);
+      }
       this.wall.clear();
       this.push(0, 0, 0, 0, 0, 0, 1 / aspect, 1, 1);
+      const sun = room ? 1 : -1;
+      this.rect(sun * .68 * aspect, floor + .34, .41 * aspect, 1.42, this.light, -sun * (room === 1 ? .72 : .41));
       if (room === 2) {
-        for (let i = -3; i <= 3; i++) this.rect(i * aspect / 3.5 + drift, (1 + floor) / 2, .009, 1 - floor);
-        for (let i = 1; i <= 2; i++) this.rect(0, mix(floor, 1, i / 3), 2 * aspect, .009);
+        for (let i = -3; i <= 3; i++) this.rect(i * aspect / 3.5 + drift, (1 + floor) / 2, .007, 1 - floor, this.trim);
+        for (let i = 1; i <= 2; i++) this.rect(0, mix(floor, 1, i / 3), 2 * aspect, .007, this.trim);
       }
       const size = min(1 + .36 * p.face, 1.09 * aspect);
       const center = floor + min(.29 + .23 * p.face, (1 - floor) / 2);
@@ -1341,48 +1641,65 @@ void main() {
         else this.mirror();
         this.pop();
       }
-      this.rect(0, floor, 2 * aspect, .052, this.palette.cloud);
+      this.details(room, floor, aspect);
+      this.rect(0, floor + .015, 2 * aspect, .054, this.trim);
+      this.rect(0, floor + .042, 2 * aspect, .018);
       this.pop();
-      this.lines.clear();
-      if (speed <= 14 || this.reduced || this.turn || this.staring) return;
-      for (let i = 0; i < 18; i++) {
-        const t = (hash(i) + this.motion * 1.61) % 1, side = i % 2 ? 1 : -1;
-        const x = side * (.747 + .437 * t);
-        const y = .33 - (hash(i + 23) * 1.28 + .14) * abs(x);
-        this.part(this.lines, C.paper, x, y, 0, .369 * t, .006, 1, 0, side * Math.atan((y - .33) / abs(x)));
-      }
+      const gl = this.gl;
+      gl.clearColor(sky[0], sky[1], sky[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.wall.render(gl, false);
+      this.palette = this.rooms[this.theme];
+    }
+
+    get sky() {
+      const c = this.palette.sky;
+      const hex = (Math.round(255 * c[0]) << 16) | (Math.round(255 * c[1]) << 8) | Math.round(255 * c[2]);
+      return "#" + hex.toString(16).padStart(6, "0");
     }
 
     colors(world, scene, dt) {
-      const theme = scene === "home" ? 2 : world.place ?? 0;
-      const fresh = this.previous !== world;
+      this.theme = scene === "home" ? 2 : world.place ?? 0;
+      this.palette = this.rooms[this.theme];
       this.staring = scene === "run" && world.stare != null;
-      const calm = this.staring ? .175 : scene === "home" ? .14 : 0;
-      this.calm = fresh ? calm : mix(this.calm, calm, min(1, dt * 10));
-      if (fresh || this.theme !== theme) {
-        this.oldTheme = fresh ? theme : this.theme;
-        this.theme = theme;
-        this.fade = fresh ? 1 : 0;
-      }
-      this.fade = min(1, this.fade + dt / .6);
-      const t = smooth(this.fade), old = worlds[this.oldTheme], target = worlds[theme];
-      for (const key in target) {
-        for (let i = 0; i < 3; i++) {
-          this.palette[key][i] = mix(old[key][i], target[key][i], t) * (1 - this.calm);
+      const calm = this.staring ? .24 : scene === "home" ? .13 : 0;
+      this.calm = this.previous !== world || this.cut ? calm : mix(this.calm, calm, min(1, dt * 8));
+      const dim = min(.25, this.calm + .23 * smooth(this.press));
+      const tint = .14 * smooth(clamp(world.drops * 2)) * smooth(clamp((6 - world.drops) * 5));
+      if (dim === this.dim && tint === this.tint) return;
+      this.dim = dim;
+      this.tint = tint;
+      for (let n = 0; n < worlds.length; n++) {
+        const source = worlds[n], palette = this.rooms[n];
+        for (const key in source) {
+          for (let i = 0; i < 3; i++) palette[key][i] = mix(mix(source[key][i], mint[i], tint), violet[i], dim);
         }
       }
     }
 
     frame(world, scene, dt) {
       const r = world.runner;
-      this.colors(world, scene, dt);
+      const cut = this.cut && scene === "run", fresh = this.previous !== world || cut;
       if (this.bend) this.bend.age += dt;
-      if (this.previous !== world) {
+      if (fresh) {
+        this.sideHit = this.contact = this.struck = -1;
+        this.press = this.nudge = this.trailCount = this.fallCount = 0;
+        this.punch = this.whip = this.broken = 10;
+        this.wallAt = -Infinity;
+        this.breakRow = false;
+        this.dodge = this.fallTime = 1;
+        this.duck = r.duck;
+        this.visible.fill(-1);
+        this.gold.fill(-1);
+        for (let i = 0; i < this.rows.length; i++) {
+          this.rows[i].item = null;
+          this.rows[i].id = -1;
+        }
         this.bend = null;
         this.crumbs.fill(0);
         this.fadingGold.fill(-1);
-        this.crash = this.land = this.jump = this.save = this.burst = this.wave = this.flight = 10;
-        this.chase = 0;
+        this.crash = this.land = this.jump = this.save = this.burst = this.flight = 10;
+        this.chase = cut ? 1 : 0;
         this.chaser = r.x;
         this.nextPeek = 9;
         this.peek = -1;
@@ -1390,31 +1707,43 @@ void main() {
         this.lane = r.lane;
         this.steered = 1;
       }
-      if (this.scene !== scene || (this.previous !== world && resting(scene))) {
+      this.settled = fresh || this.reduced;
+      this.dt = dt;
+      this.dodge += dt;
+      this.travel = fresh ? 0 : max(0, world.distance - this.lastDistance);
+      this.pace = max(.001, world.speed / world.slow);
+      this.protectedDistance = r.safe * this.pace * .85;
+      this.press = clamp(this.press + dt * (world.phase === "close" ? 10 : -5));
+      this.duck += max(-dt * 12, min(dt * 16, r.duck - this.duck));
+      this.colors(world, scene, dt);
+      if (this.breakRow) this.knockDown(world);
+      else this.fallTime += dt;
+      if (cut || this.scene !== scene || (fresh && resting(scene))) {
         // A still preview can start partway through the scene.
         this.age = this.previous ? 0 : world.time;
         this.from = this.turn;
         this.wasSitting = this.sit;
-        this.transition = this.scene && !this.reduced ? 0 : 1;
+        this.transition = this.scene && !cut && !this.reduced ? 0 : 1;
         this.scene = scene;
       }
+      if (cut) this.cut = false;
       this.age += dt;
       this.transition = min(1, this.transition + dt / .9);
       const blend = smooth(this.transition);
       this.turn = mix(this.from, angle(scene), blend);
+      this.reveal = 7.5 * smooth(clamp((this.turn - .35) / .56));
       this.sit = mix(this.wasSitting, +resting(scene), blend);
       this.idle = scene === "front" ? blend : 0;
       this.fitted = scene === "over" && (this.reduced || this.age >= 1.45);
       const home = scene === "home" ? this.sit : 0;
       const p = camera(this.camera, this.width / this.height, this.turn, this.sit, home);
-      if (!this.previous) {
+      if (!this.previous || cut) {
         this.clock = this.motion = world.time;
         this.stride = mix(world.distance * 1.314, this.clock * 2, p.face);
       } else {
         this.clock += dt;
         this.motion += dt * world.slow;
-        const travel = this.previous === world ? world.distance - this.lastDistance : 0;
-        this.stride += mix(travel * 1.314, dt * 2, p.face);
+        this.stride += mix(this.travel * 1.314, dt * 2, p.face);
       }
       this.sway = this.reduced ? 0 : sin(3.4 * this.clock);
       this.previous = world;
@@ -1428,12 +1757,11 @@ void main() {
       this.broken += dt;
       this.whip += dt;
       this.punch += dt;
-      this.wave += dt;
       const zoom = 1 + .033 * sin(PI * clamp(this.punch / .213));
       p.fx *= zoom;
       p.fy *= zoom;
       const phase = this.stride;
-      const shake = this.reduced ? 0 : max(0, 1 - this.crash / .265);
+      const shake = this.reduced ? 0 : .38 * max(0, 1 - this.crash / .23);
       p.x = r.x * mix(.06, 1, p.face) * (1 - home);
       // On a wide screen the runner stands beside the text.
       const aside = (.34 + .022 * this.sit - .036 * home) * p.aside;
@@ -1450,9 +1778,6 @@ void main() {
       const phase = this.frame(world, scene, dt);
       const r = world.runner, p = this.camera;
       for (let i = 0; i < this.batches.length; i++) this.batches[i].clear();
-      this.backdrop(world.speed);
-      this.part(this.m.strip, this.palette.ground, 0, -.012, 0, 144, 1, 1, 0, 0, 0, 0, 4);
-      this.course(world);
       gaze = max(-1, min(1, gaze));
       // One pirouette in the air after a contact lens.
       const spin = r.grounded ? 0 : TAU * smooth(clamp((this.flight - .1) / 1.1));
@@ -1460,6 +1785,8 @@ void main() {
       // A look takes up to 0.4 s to confirm. Lean that way at once, so that the runner seems to follow the eyes.
       const pull = scene === "run" && world.phase === "run" ? .6 * (gaze - r.lane) : 0;
       this.nudge = mix(this.nudge, max(-.6, min(.6, pull)), min(1, dt * 16));
+      this.contactRow(world);
+      this.course(world);
       if (scene === "home") this.sleep(r);
       else {
         this.runner(r, phase);
@@ -1467,57 +1794,37 @@ void main() {
         this.effects(world, dt);
       }
 
-      const gl = this.gl, u = this.solid, sky = this.background;
-      const tint = .14 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
-      const flash = r.safe <= 0 || this.sit ? 0 : this.reduced ? .2 : sin(31 * r.safe) > 0 ? .37 : 0;
-      const skyColor = this.palette.sky, tintColor = C.drops;
-      const red = mix(skyColor[0], tintColor[0], tint) * (1 - dim);
-      const green = mix(skyColor[1], tintColor[1], tint) * (1 - dim);
-      const blue = mix(skyColor[2], tintColor[2], tint) * (1 - dim);
-      const hex = (Math.round(255 * red) << 16) | (Math.round(255 * green) << 8) | Math.round(255 * blue);
-      if (hex !== this.skyHex) {
-        this.skyHex = hex;
-        this.sky = "#" + hex.toString(16).padStart(6, "0");
-      }
-      gl.clearColor(red, green, blue, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const gl = this.gl, u = this.solid;
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
-      gl.useProgram(sky.handle);
-      gl.uniform3f(sky.effect, tint, dim, flash);
-      gl.uniform1f(sky.opacity, 1);
-      this.wall.render(gl, false);
-
+      gl.useProgram(this.background.handle);
+      this.backdrop(this.theme);
+      // Open the new wall from the middle of the doorway.
+      if (this.doorZ > 0 && this.doorZ < 12) {
+        const w = gl.drawingBufferWidth;
+        const edge = Math.round(.5 * w * smooth(this.doorZ / 12));
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(edge, 0, max(0, w - 2 * edge), gl.drawingBufferHeight);
+        this.backdrop(this.beyond);
+        gl.disable(gl.SCISSOR_TEST);
+      }
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.useProgram(u.handle);
       gl.uniform4f(u.lens, 2 * p.fx, 2 * p.fy, 2 * p.dx, 1 - 2 * p.base);
       gl.uniform4f(u.view, p.c, p.s, p.stretch, p.bend);
       gl.uniform3f(u.orbit, p.right, p.side, p.x);
       gl.uniform2f(u.pixel, 2 / this.width, 2 / this.height);
-      gl.uniform3f(u.effect, tint, dim, flash);
-      gl.uniform3fv(u.sky, skyColor);
-      const blink = r.safe > 0 && !this.sit ? clamp(4 * sin(19 * r.safe) - 2.6) : 0;
+      const glow = this.reduced ? .17 : (.19 + .095 * cos(r.safe * 9)) * smooth(clamp(r.safe * 4));
+      gl.uniform1f(u.safeLight, r.safe > 0 && scene === "run" ? glow : 0);
       gl.uniform2f(u.look, cos(yaw), sin(yaw));
       if (scene === "home") lid = this.reduced ? 1 : smooth(clamp(this.age / 1.5));
       if (scene === "over") lid = this.reduced ? 0 : clamp(1 - abs((this.age % 3.24) - 1.77) * 7);
-      gl.uniform3f(u.eye, this.staring ? 0 : max(clamp(lid), blink), +this.fitted, +this.staring);
-      gl.uniform1f(u.wave, this.wave < .83 ? this.wave * 68 - 3 : -10);
+      gl.uniform3f(u.eye, this.staring ? 0 : clamp(lid), +this.fitted, +this.staring);
       for (let pass = 0; pass < 2; pass++) {
         gl.cullFace(pass ? gl.FRONT : gl.BACK);
         gl.uniform1i(u.hull, pass);
         for (let i = 0; i < this.batches.length; i++) this.batches[i].render(gl, pass);
-      }
-      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      if (this.lines.used) {
-        gl.disable(gl.DEPTH_TEST);
-        gl.disable(gl.CULL_FACE);
-        gl.enable(gl.BLEND);
-        gl.useProgram(sky.handle);
-        gl.uniform1f(sky.opacity, .165 * clamp((world.speed - 14) / 3));
-        this.lines.render(gl, false);
-        gl.disable(gl.BLEND);
       }
     }
   }

@@ -47,13 +47,23 @@
   #me { position: absolute; left: 14px; right: 44px; top: 50%; } #me i { position: absolute; left: calc(100% * var(--home, 0)); width: 23px; height: 23px; translate: -50% -50%; border-radius: 99px; border: 3px solid var(--ink); background: radial-gradient(circle, var(--ink) 0 2.5px, #17a39a 3px 5.5px, var(--paper) 6px); }
   /* Enough carrots mend an eye. */
   #meter { width: clamp(52px, 8vw, 92px); height: 13px; padding: 3px; border-radius: 99px; background: #453a66; } #meter i { display: block; height: 100%; min-width: 7px; width: calc(100% * var(--full, 0)); border-radius: 99px; background: var(--carrot); transition: width .12s; }
-  #say { position: absolute; left: 50%; top: calc(2.2vh + 48px); translate: -50% 0; width: max-content; max-width: 92vw; padding: .26em .72em .32em; border-radius: 99px; background: var(--ink); color: var(--paper); text-align: center; font-size: clamp(23px, 3.1vw, 40px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; pointer-events: none; }
-  #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: .7; } }
+  /* A message covers the way home for a moment, so nothing on the road is hidden. The lessons have an empty road and speak louder. */
+  #say { position: absolute; left: 50%; top: calc(2.2vh + 18px); translate: -50% -50%; width: max-content; min-width: calc(clamp(128px, 27vw, 340px)); max-width: 92vw; box-sizing: border-box; padding: .26em .72em .34em; border-radius: 99px; background: var(--ink); color: var(--paper); text-align: center; font-size: clamp(17px, 2.1vw, 28px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; pointer-events: none; }
+  .learn #say { top: calc(2.2vh + 48px); translate: -50% 0; min-width: 0; font-size: clamp(23px, 3.1vw, 40px); }
+  #say.pop { animation: pop .3s cubic-bezier(.3, 1.6, .6, 1); } @keyframes pop { from { scale: 1.09; } }
   #say.gone { opacity: 0; transition: opacity .35s; }
-  #timer { position: absolute; left: 50%; top: calc(2.2vh + 57px + 1.68 * clamp(23px, 3.1vw, 40px)); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
+  #timer { position: absolute; left: 50%; top: calc(2.2vh + 50px); translate: -50% 0; width: min(300px, 60vw); height: 20px; padding: 4px; border-radius: 99px; background: var(--ink); opacity: 0; transition: opacity .2s; } .stare #timer { opacity: 1; }
   #timer i { display: block; height: 100%; margin: auto; border-radius: 99px; background: #ffd23c; width: calc(100% * var(--left, 1)); }
   #sound { font-size: 13px; padding: 4px 11px; border-radius: 7px; border: 1px solid currentColor; background: transparent; color: inherit; } .exg-foot { opacity: 1; }
+  /* Between two days the whole picture blinks. */
+  @property --open { syntax: "<number>"; inherits: false; initial-value: 1; }
+  #lids { --open: 1; position: absolute; inset: 0; visibility: hidden; background: radial-gradient(ellipse 72% calc(76% * var(--open)) at 50% 50%, transparent 99.6%, var(--ink) 100%); transition: --open .42s cubic-bezier(.5, 0, .3, 1), visibility 0s .42s; }
+  #lids.shut { --open: 0; visibility: visible; transition: --open .2s cubic-bezier(.5, 0, .9, .6); }
+  .cut #chart.up { transition: none; }
+
   @media (max-width: 1080px) { #optician { display: none; } }
+  /* On a narrow screen the words need a line of their own. */
+  @media (max-width: 700px) { #say, .learn #say { top: calc(2.2vh + 46px); translate: -50% 0; min-width: 0; font-size: 23px; } #timer { top: calc(2.2vh + 94px); } }
   @media (max-width: 480px) { #five { display: none; } }
   @media (max-width: 350px) { #way { width: 100px; } #lives svg { width: 21px; } }
   @media (max-height: 560px) { #chart { width: min(416px, 92vw); } #five { display: none; } #tag { margin-top: 14px; padding: 6px 18px 8px; } #tag::before { height: 14px; } }
@@ -73,6 +83,7 @@
     <div id="bar"></div>
     <div id="tag" role="status"></div>
   </div>
+  <div id="lids" aria-hidden="true"></div>
 </main>
 <script src="../shared/exgdetect.js"></script>
 <script src="../shared/exg.js"></script>
@@ -137,7 +148,7 @@ const fresh = lessons => new LookOutWorld({ seed: SEED ? SEED + day - 1 : 1 + Ma
 const learned = () => read("look-out-learned") === "1";
 const metres = () => before + Math.floor(world.distance);
 
-function enter(name) { mode = name; since = 0; document.body.classList.toggle("play", name === "run" || name === "learn"); document.body.classList.toggle("asleep", name === "home"); }
+function enter(name) { mode = name; since = 0; document.body.classList.toggle("play", name === "run" || name === "learn"); document.body.classList.toggle("learn", name === "learn"); document.body.classList.toggle("asleep", name === "home"); }
 
 function welcome() {
   enter("start");
@@ -174,6 +185,19 @@ function begin(lessons) {
   say(lessons ? "" : day > 1 ? `Day ${day}` : "Run home!", 1.2);
   if (eyes) world.steer(eyes.lane);  // the eyes may still be at the side
   drawHud();
+}
+
+/** A new day, or a new run: the eyes close, and when they open again the runner is back at the optician's. */
+let shut = 0;
+function wake(start) {
+  if (shut) return;
+  if (reduced) { stage.cut = true; return start(); }
+  $("lids").classList.add("shut");
+  shut = setTimeout(() => {
+    shut = 0;
+    if (eyes) { stage.cut = true; document.body.classList.add("cut"); start(); }  // the signal may be gone by now
+    requestAnimationFrame(() => requestAnimationFrame(() => { $("lids").classList.remove("shut"); document.body.classList.remove("cut"); }));
+  }, 230);
 }
 
 // What each kind of thing is called at the optician's, in the kitchen and in the bathroom.
@@ -262,8 +286,9 @@ function act(e) {
     if (e.type === "blink") world.blink(e.age);
   } else if (mode === "start" && !checked) { if (e.type === "steer" && e.lane && !swapping) looked = { lane: e.lane, at: since }; }
   else if (e.type === "double_blink" && since > (mode === "start" ? .4 : 2)) {
-    if (mode === "home") { before = metres(); eaten += world.carrots; day++; } else day = 1, before = eaten = 0;
-    begin(mode === "start" && !learned());
+    if (mode === "start") { day = 1; before = eaten = 0; return begin(!learned()); }
+    const next = mode === "home";
+    wake(() => { if (next) { before = metres(); eaten += world.carrots; day++; } else day = 1, before = eaten = 0; begin(false); });
   }
 }
 
