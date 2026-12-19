@@ -72,6 +72,26 @@ def test_you_run_where_you_look(play):
     page.wait_for_function("!world.runner.grounded")
 
 
+def test_keys_move_the_simulated_eyes(play):
+    page, _ = play()
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("checked")
+    assert page.evaluate("sound.on")  # the first key also allows sound
+    page.keyboard.up("ArrowLeft")
+    page.wait_for_function("eyes.lane === 0 && !eyes.detector.sign")
+    page.keyboard.press("ArrowDown")  # blinks twice
+    page.wait_for_function("mode === 'learn'")
+    page.evaluate("begin(false)")
+    page.keyboard.down("ArrowRight")
+    page.wait_for_function("world.runner.lane === 1")
+    page.wait_for_timeout(600)
+    assert page.evaluate("world.runner.lane") == 1  # as long as the key is held
+    page.keyboard.up("ArrowRight")
+    page.wait_for_function("world.runner.lane === 0")
+    page.keyboard.press("Space")
+    page.wait_for_function("world.runner.y > .3")
+
+
 def test_lessons_then_a_run(play):
     page, source = play(auto=1)
     said = page.evaluate("""() => { const said = []; new MutationObserver(() => said.push(document.getElementById('say').textContent))
