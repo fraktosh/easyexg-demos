@@ -90,6 +90,11 @@ def test_keys_move_the_simulated_eyes(play):
     page.wait_for_function("world.runner.lane === 0")
     page.keyboard.press("Space")
     page.wait_for_function("world.runner.y > .3")
+    page.wait_for_function("world.runner.grounded")
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("world.runner.lane === -1")
+    page.evaluate("dispatchEvent(new Event('blur'))")  # the key is let go in another window
+    page.wait_for_function("world.runner.lane === 0")
 
 
 def test_lessons_then_a_run(play):

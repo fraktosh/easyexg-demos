@@ -290,6 +290,8 @@ addEventListener("keydown", e => {
   e.preventDefault();
 });
 addEventListener("keyup", e => { if (held.delete(e.key) && !held.size) simulate(BACK); });
+// A key let go in another window never arrives here.
+addEventListener("blur", () => { if (held.size) { held.clear(); simulate(BACK); } });
 
 if (stage) Exg.start({
   mode: "eog",
