@@ -60,7 +60,9 @@ const LookOutStage = (() => {
 
   function project(x, y, z, aspect, scene = "run") {
     const p = camera({}, aspect, angle(scene), +(scene === "over"));
-    return screen(p, x, y, z, {});
+    const out = {};
+    screen(p, x, y, z, out);
+    return out;
   }
 
   function screen(p, x, y, z, out) {
@@ -71,7 +73,7 @@ const LookOutStage = (() => {
     const w = 1 + (p.c * t - p.s * h / p.stretch) / D;
     out.x = .5 + p.fx * across / w;
     out.y = p.base - p.fy * (p.c * h + p.s * p.stretch * t) / w;
-    return out;
+    return w;
   }
 
   // The road points along +z, so the visible faces wind clockwise.
@@ -497,7 +499,7 @@ void main() {
       this.whip = this.punch = this.wave = this.burst = this.broken = this.flight = 10;
       this.chase = this.chaser = 0;  // how close the finger is, and its place across the road
       this.bend = null;  // the last corner: its side, and where it was
-      this.heading = this.nudge = 0;
+      this.nudge = 0;
       this.best = 0;     // where the best run ended. The page sets it
       this.gold = new Set();
       this.fadingGold = new Set();
@@ -509,12 +511,12 @@ void main() {
       this.lost = false;
       canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
       canvas.addEventListener("webglcontextrestored", () => { this.setup(); this.lost = false; });
-      this.resize();
       this.setup();
     }
 
     setup() {
       const gl = this.gl;
+      this.resize();
       this.solid = program(gl, vertex, fragment);
       this.background = program(gl, skyVertex, skyFragment);
       for (const b of this.batches) b.setup(gl);
@@ -538,12 +540,12 @@ void main() {
     resize() {
       const c = this.canvas, dpr = min(2, globalThis.devicePixelRatio || 1);
       const w = max(1, c.clientWidth), h = max(1, c.clientHeight);
-      if (w === this.width && h === this.height && dpr === this.dpr) return;
       this.width = w;
       this.height = h;
-      this.dpr = dpr;
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
+      const width = max(1, Math.round(w * dpr)), height = max(1, Math.round(h * dpr));
+      if (c.width !== width) c.width = width;
+      if (c.height !== height) c.height = height;
+      this.gl.viewport(0, 0, this.gl.drawingBufferWidth, this.gl.drawingBufferHeight);
     }
 
     event(e) {
@@ -554,8 +556,8 @@ void main() {
         this.breakAt = this.lastDistance || 0;
       }
       if (e.type === "turn") {
-        this.bend = { side: e.lane, at: e.z, age: this.reduced ? 1 : 0 };
-        this.heading += e.lane;
+        const late = max(0, (this.lastDistance || 0) - e.z);
+        this.bend = { side: e.lane, at: e.z, late, age: this.reduced ? 1 : 0 };
       }
       if (this.reduced) return;
       switch (e.type) {
@@ -883,8 +885,8 @@ void main() {
     // Keep a stable sample of each trail. Add the intervening carrots only
     // when their projected silhouettes have room, including on a jump arc.
     trailItems(world, low, high) {
-      const p = this.camera;
-      let count = 0;
+      const p = this.camera, m = this.stack[this.level], aspect = this.width / this.height;
+      let count = this.trailCount;
       for (let pass = 0; pass < 2; pass++) {
         for (const item of world.items) {
           const z = item.z - world.distance;
@@ -892,14 +894,17 @@ void main() {
           if (item.z < low) continue;
           if (item.taken || z < -1 || (item.kind !== "carrot" && item.kind !== "gold")) continue;
           if (this.visible.has(item) !== (pass === 0)) continue;
-          const [a, , c, d, , up, , h, e, , f, g] = this.stack[this.level];
-          const spot = screen(p, a * item.x + c * z + d - p.x, up * item.y + h, e * item.x + f * z + g, this.trail[count]);
+          const spot = this.trail[count];
+          const y = item.kind === "gold" ? .82 + (item.y - .82) * min(1, .105 / (p.fy * (1 + .09 * max(0, z)))) : item.y;
+          const w = screen(p, m[0] * item.x + m[2] * z + m[3] - p.x, y, m[8] * item.x + m[10] * z + m[11], spot);
           const size = mix(.74, .49, clamp(z / 27));
-          spot.radius = .45 * size * p.fy / (1 + z * .024) + 1.45 / this.height;
+          spot.radius = .45 * size * p.fy / w + 1.45 / this.height;
+          if (w <= 0 || abs(spot.x + p.dx - .5) > .5 + spot.radius / aspect) continue;
           let fits = true;
           for (let i = 0; i < count; i++) {
             const other = this.trail[i];
-            if (Math.hypot((other.x - spot.x) * this.width / this.height, other.y - spot.y) < spot.radius + other.radius) {
+            const dx = (other.x - spot.x) * aspect, dy = other.y - spot.y, radius = spot.radius + other.radius;
+            if (dx * dx + dy * dy < radius * radius) {
               fits = false;
               break;
             }
@@ -912,29 +917,33 @@ void main() {
           count++;
           const t = this.motion * 3.4 + item.z * .413;
           const gold = this.fadingGold.has(item.id) && this.broken < 1 && item.z > this.breakAt + this.broken * 84;
-          this.carrot(item.x, item.y, z, t, size, item.kind === "gold" || gold);
+          this.carrot(item.x, y, z, t, size, item.kind === "gold" || gold);
         }
       }
+      this.trailCount = count;
     }
 
     /** Draws the road piece by piece. Each corner turns everything behind it by a quarter. */
     course(world) {
       const now = world.distance, bend = this.bend, back = this.turn > .92;
-      const corners = world.items.filter(i => i.kind === "turn" && !i.passed && i.z < now + 62);
       const passed = bend && now - bend.at < 24;
       this.gold.clear();
+      this.trailCount = 0;
       this.level = 0;
       if (passed) {
-        // Seen from the runner the world swings round, and the old road ends up at the side.
+        // Pivot about the inner lane. Only a late turn starts beyond the corner.
         const swing = PI / 2 * (1 - smooth(clamp(bend.age / .42))), z = bend.at - now;
-        this.push(bend.side * (INNER - z) * (1 - cos(swing)), 0, (INNER + z) * sin(swing), 0, bend.side * swing);
+        const a = 1 - cos(swing), b = sin(swing);
+        this.push(bend.side * (INNER * a + bend.late * b), 0, INNER * b - bend.late * a, 0, bend.side * swing);
         this.push(0, 0, z - INNER, 0, -bend.side * PI / 2);
         this.junction(bend.side);
         this.surface(-40, -EDGE);
         this.pop();
       }
       let from = passed ? bend.at - now - INNER + EDGE : back ? -62 : -20, low = passed ? bend.at : -Infinity;
-      for (const corner of corners) {
+      for (const corner of world.items) {
+        if (corner.z >= now + 62) break;
+        if (corner.kind !== "turn" || corner.passed) continue;
         const z = corner.z - now, side = corner.lane;
         this.piece(world, from, z + INNER - EDGE, low, corner.z);
         this.push(0, 0, z + INNER);
@@ -1006,23 +1015,28 @@ void main() {
         if (z > 62 || item.z >= high) break;
         if (item.taken || z + item.length < -4 || item.z < low) continue;
         const x = item.x, y = item.y, v = item.variant;
-        const t = this.motion * 3.4 + item.z * .413;
         switch (item.kind) {
           case "chart": this.chart(x, z, item.length, v); break;
-          case "finger": this.poke(x, z + item.length / 2, v, world.speed / world.slow); break;
+          case "finger": this.poke(x, z + item.length / 2, v, 1.4 - z * world.slow / world.speed); break;
           case "onion": this.onion(x, z + item.length / 2, v); break;
           case "mascara": this.mascara(x, y, z + item.length / 2); break;
           case "decoy": this.sign(x, z, item.lane, v); break;
           case "gate": this.gate(z, v); break;
           case "lens": this.lens(x, z); break;
           case "gold": this.gold.add(item.id); break;
-          case "drops": this.bottle(x, y + .089 * sin(t), z, t); break;
-          case "shades":
+          case "drops": {
+            const t = this.motion * 3.4 + item.z * .413;
+            this.bottle(x, y + .089 * sin(t), z, t);
+            break;
+          }
+          case "shades": {
+            const t = this.motion * 3.4 + item.z * .413;
             this.shadow(x, z, 1.46, .56);
             this.push(x, y + .089 * sin(t), z, .083 * sin(t), PI + .29 * sin(t * .74), 0, this.camera.round, 1, 1);
             this.glasses(false);
             this.pop();
             break;
+          }
         }
       }
     }
@@ -1075,7 +1089,8 @@ void main() {
     verge(side, index, z, hills) {
       const m = this.m, seed = index * 13 + side;
       const r = hash(seed), x = side * (4.31 + .91 * r);
-      const p = this.camera, ahead = z * p.right + (x - p.x) * p.side;
+      const p = this.camera, at = this.stack[this.level];
+      const ahead = (at[8] * x + at[10] * z + at[11]) * p.right + (at[0] * x + at[2] * z + at[3] - p.x) * p.side;
       if (ahead < -5 || ahead > 59) return;
       if (r < .29) {
         const show = smooth(clamp((ahead - .6) / 2.3));
@@ -1162,15 +1177,15 @@ void main() {
     }
 
     /** A finger that hovers over a lane and stabs the road 1.2 s before the runner gets there. */
-    poke(x, z, v, speed) {
-      const m = this.m, since = 1.4 - z / speed, down = this.reduced ? 1 : clamp(since / .2) ** 2;
+    poke(x, z, v, since) {
+      const m = this.m, down = this.reduced ? 1 : clamp(since / .2) ** 2;
       const bob = .22 * sin(this.motion * 5 + v) * (1 - down), lean = x < 0 || (!x && v % 2) ? -1 : 1;
       const jolt = this.reduced ? 0 : .16 * max(0, 1 - abs(since - .27) / .07);
       const lift = 9 * clamp((-.3 - z) / 2.6) ** 2;  // and up again, behind the runner
       this.shadow(x, z, 1.2 + .9 * down, .8 + .5 * down);
       // A target shows from far which lane to leave.
-      for (let i = 0; i < 3; i++) {
-        const size = (2.1 - .68 * i) * (1 - min(1, lift));
+      for (let i = 0; lift < 1 && i < 3; i++) {
+        const size = (2.1 - .68 * i) * (1 - lift);
         this.part(m.blob, i % 2 ? C.paper : C.red, x, .016 + .007 * i, z, size, 1.25 * size, 1, 0, 0, 0, PI / 2, 2);
       }
       this.push(x, mix(1.35 + bob, jolt, down) + lift, z, 0, PI);
@@ -1403,7 +1418,6 @@ void main() {
       const tint = .14 * clamp(world.drops * 2), dim = world.phase === "close" ? .413 : 0;
       const flash = r.safe > 0 && !this.sit && sin(31 * r.safe) > 0 ? .37 : 0;
       const skyColor = this.palette.sky, tintColor = C.drops;
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       const red = mix(skyColor[0], tintColor[0], tint) * (1 - dim);
       const green = mix(skyColor[1], tintColor[1], tint) * (1 - dim);
       const blue = mix(skyColor[2], tintColor[2], tint) * (1 - dim);

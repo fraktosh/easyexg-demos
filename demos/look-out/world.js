@@ -276,7 +276,7 @@ const LookOutWorld = (() => {
       this._from = r.x; this._turn = 0;
       r.lane = lane;
       this._emit("steer", { lane });
-      if (this._timely(age) && this._clear(lane, this._hit.z)) this._save("look");
+      if (this._timely(age) && this._clear(lane, this._contactZ)) this._save("look");
     }
 
     _aheadIn(seconds) {
@@ -295,10 +295,12 @@ const LookOutWorld = (() => {
       this._flying = true;
       this._slide = r.duck = 0;
       // After a late blink the flight is shorter, so that it always ends at the same place.
-      const late = Math.max(0, (this.distance - this._lens) / this.speed);
-      r.grounded = false; r.vy = FLOAT * (FLIGHT - late) / 2;
+      const speed = pace(this._road);
+      const late = Math.max(0, (this.distance - this._lens) / speed);
+      const duration = FLIGHT - late;
+      r.grounded = false; r.vy = FLOAT * duration / 2 - r.y / duration;
       // Take all the gold along, wherever in the window the blink came.
-      for (const i of this.items) if (i.kind === "gold" && i.z > this._lens && i.z < this._lens + 1.1 * FLIGHT * this.speed) i.pulled = true;
+      for (const i of this.items) if (i.kind === "gold" && i.z > this._lens && i.z < this._lens + 1.1 * FLIGHT * speed) i.pulled = true;
       this._emit("fly");
     }
 
@@ -315,17 +317,20 @@ const LookOutWorld = (() => {
       const r = this.runner;
       if (this._hopping || this._flying) return;
       const lens = this.items.find(i => i.kind === "lens" && i.z > this.distance - .25 * this.speed);
-      if (lens && r.grounded && !r.lane && lens.z !== this._lens && lens.z <= this._aheadIn(.58)) {
-        // Hop so that the feet come down right on the lens.
+      if (lens && !r.lane && lens.z !== this._lens && lens.z <= this._aheadIn(.58)) {
+        // Land on the lens even if a stray blink already started a jump.
         const wait = (lens.z - this.distance) / this.speed;
         this._lens = lens.z;
+        this._dropping = false;
         if (wait < .05) return this._fly();
         this._hopping = true;
         this._slide = r.duck = 0;
-        r.grounded = false; r.vy = GRAVITY * wait / 2;
+        r.grounded = false; r.vy = GRAVITY * wait / 2 - r.y / wait;
         return this._emit("jump");
       }
-      const next = this.items.find(i => i.length && i.lane === r.lane && i.z + i.length >= this.distance);
+      // Even at 12% speed a short wand can pass before the blink arrives.
+      const here = this.phase === "close" ? this._contactZ : this.distance;
+      const next = this.items.find(i => i.length && i.lane === r.lane && i.z + i.length >= here);
       const wand = next?.kind === "mascara" && next.z <= this._aheadIn(1.1);
       if (wand) this._wand = next.z + next.length;
 
@@ -362,6 +367,10 @@ const LookOutWorld = (() => {
       this._emit("saved", { id: this._hit.id, by });
       this.phase = "run";
       this._speed();
+      if (this._hit.kind === "wall") {
+        const turn = this.items.find(i => i.kind === "turn" && i.z + WALL === this._hit.z);
+        this._takeTurn(turn);
+      }
     }
 
     _move(dt) {
@@ -376,6 +385,7 @@ const LookOutWorld = (() => {
       }
       this._slide = countdown(this._slide, dt);
       if (!r.grounded) {
+        if (this._flying) dt = STEP * this.slow;  // the gold is spaced in seconds of road
         const gravity = this._flying ? FLOAT : GRAVITY;
         r.y += (r.vy - gravity * dt / 2) * dt;
         r.vy -= gravity * dt;
@@ -418,10 +428,14 @@ const LookOutWorld = (() => {
     _eat(n) {
       this.carrots += n;
       if (this.lesson) return;
-      this.meter = Math.min(this.full, this.meter + n);
       const r = this.runner, life = this.lives < 3;
-      if (this.meter < this.full || (!life && r.shield)) return;
-      this.meter = 0; this.full += MORE;
+      this.meter += n;
+      if (this.meter < this.full) return;
+      if (!life && r.shield) {
+        this.meter = this.full;
+        return;
+      }
+      this.meter -= this.full; this.full += MORE;
       if (life) this.lives++;
       else r.shield = true;
       this._emit("heal", { what: life ? "life" : "shades", lives: this.lives });
@@ -451,6 +465,12 @@ const LookOutWorld = (() => {
       return !this.items.some(i => i.length && i.lane === lane && i.z <= z && z <= i.z + i.length);
     }
 
+    _takeTurn(item) {
+      item.passed = true;
+      for (const i of this.items) if (i.kind === "wall" && i.z === item.z + WALL) i.passed = true;
+      this._emit("turn", { lane: item.lane, z: item.z });
+    }
+
     _check() {
       const r = this.runner;
       for (const item of this.items) {
@@ -475,16 +495,15 @@ const LookOutWorld = (() => {
         if (item.kind === "turn") {
           // After a crash, or with sunglasses, the runner finds the way alone.
           if (dz < 0 || (r.lane !== item.lane && dz < WALL + .7)) continue;
-          item.passed = true;
-          for (const i of this.items) if (i.kind === "wall" && i.z - item.z < WALL + .1) i.passed = true;
-          this._emit("turn", { lane: item.lane, z: item.z });
+          this._takeTurn(item);
           continue;
         }
         if (!item.length) {
           if (dz > .65) {
             item.passed = true;
             if (item.kind === "carrot") this._streak = 0;
-          } else if (item.kind !== "decoy" && item.kind !== "lens" && dx < 1.18 && (item.kind === "drops" || Math.abs(r.y + .9 - item.y) < 1.45)) {
+          } else if (item.pulled || (item.kind !== "decoy" && item.kind !== "lens" &&
+              dx < 1.18 && (item.kind === "drops" || Math.abs(r.y + .9 - item.y) < 1.45))) {
             this._pick(item);
           }
           continue;
@@ -496,7 +515,7 @@ const LookOutWorld = (() => {
         } else if (dz >= .06 && dx < reach && !r.safe && this._blocked(item)) {
           // A turn already underway gets the benefit of its destination.
           if (r.lane !== item.lane && this._clear(r.lane, this.distance)) continue;
-          this._hit = item; this._contact = this.time;
+          this._hit = item; this._contact = this.time; this._contactZ = this.distance;
           this.phase = "close";
           this._emit("close", { id: item.id });
           break;

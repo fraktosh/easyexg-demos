@@ -173,6 +173,18 @@ test("a late look counts only if it began before contact and clears the chart", 
   }
 });
 
+test("a late look checks the other lane at contact, even halfway down a long chart", () => {
+  const w = new World({ lessons: true });
+  w._row({ narrow: true, charts: [1] }, 0, 1, 3.5);
+  w.tick(3.92);
+  w.steer(1);
+  until(w, () => w.phase === "close");
+  w.steer(-1, .21);
+  assert.equal(w.phase, "close");
+  w.steer(0, .37);
+  assert.equal(w.phase, "run");
+});
+
 test("three crashes end the run, once", () => {
   const w = new World();
   w.tick(60);
@@ -208,6 +220,17 @@ test("carrots mend an eye, and each one takes more", () => {
   assert.ok(w.carrots >= 150 && w.meter < 15 && w.full === 300);
 });
 
+test("gold and bonuses carry the change into the next meter", () => {
+  for (const points of [3, 15]) {
+    const w = new World();
+    w._eat(w.full - 1);
+    w._eat(points);
+    assert.ok(w.runner.shield);
+    assert.equal(w.full, 300);
+    assert.equal(w.meter, points - 1);
+  }
+});
+
 test("the drops pull in the carrots of all lanes", () => {
   const w = new World({ seed: 4 });
   until(w, () => w.drops > 0, true, 60);
@@ -215,6 +238,15 @@ test("the drops pull in the carrots of all lanes", () => {
   assert.ok(ahead.some(i => i.lane < 0) && ahead.some(i => i.lane > 0));
   until(w, () => ahead.every(i => i.z < w.distance - 1), true);
   assert.ok(ahead.filter(i => i.taken).length >= .9 * ahead.length);
+});
+
+test("a lane change cannot shake off carrots already pulled by the magnet", () => {
+  const w = new World({ seed: 3 });
+  until(w, () => w.drops > 0, true, 60);
+  const trail = w.items.filter(i => i.kind === "carrot" && i.z > w.distance && i.z < w.distance + 60);
+  until(w, () => w.distance > trail.at(-1).z + 1, true);
+  assert.ok(trail.some(i => i.pulled && i.lane));
+  assert.ok(trail.every(i => !i.pulled || i.taken));
 });
 
 test("a blink near the contact lens ends in a long flight with all the gold, no blink does nothing", () => {
@@ -244,6 +276,27 @@ test("a blink near the contact lens ends in a long flight with all the gold, no 
     assert.ok(early === null ? taken <= 2 : taken === 9);  // the first and the last hang low
     assert.equal(w.lives, 3);
   }
+});
+
+test("a stray jump just before the lens cannot block the intended bounce", () => {
+  const w = new World({ seed: 5 });
+  until(w, () => w.items.some(i => i.kind === "lens" && i.z - w.distance < .8 * w.speed), true, 30);
+  w.takeEvents();
+  w.blink(.2);
+  w.tick(.44);
+  w.blink(.25);
+  w.tick(2);
+  assert.equal(w.takeEvents().filter(e => e.type === "fly").length, 1);
+  assert.ok(w.runner.grounded);
+});
+
+test("with drops the flight still follows the whole arc of gold", () => {
+  const w = new World({ seed: 3 });
+  until(w, () => w.drops && w.items.some(i => i.kind === "lens" && i.z - w.distance < .5 * w.speed), true, 40);
+  const at = w._rows.find(row => row.act === "jump").at;
+  w.blink(.2);
+  until(w, () => w.runner.grounded);
+  assert.ok(Math.abs(w._road - at - 1.5) < .02);
 });
 
 test("a late blink at the lens still flies and lands at the same place, and nobody ducks in the air", () => {
@@ -308,6 +361,20 @@ test("corners: a look turns, a late look saves, no look crashes and the runner t
     assert.equal(w.lives, lives - (mode === "never"));
     if (mode === "early") { w.steer(0); w.tick(.6); assert.equal(w.phase, "run"); }  // an early look back is fine
   }
+});
+
+test("a forgiven corner stays turned even if the eyes return in the same frame", () => {
+  const w = new World({ seed: 2 });
+  const turn = () => w.items.find(i => i.kind === "turn" && !i.passed);
+  until(w, () => turn() && turn().z - w.distance < 9, true, 20);
+  until(w, () => w.phase === "close");
+  w.tick(.1);
+  w.steer(turn().lane, .21);
+  w.steer(0);
+  w.tick(.6);
+  assert.equal(w.lives, 3);
+  assert.deepEqual(w.takeEvents().filter(e => ["close", "saved", "turn"].includes(e.type))
+    .map(e => e.type), ["close", "saved", "turn"]);
 });
 
 test("lessons wait for success, forgive late blinks, and finish on open road", () => {
@@ -413,6 +480,18 @@ test("looking into another blocked lane cannot rescue a miss, a late blink can",
   const events = w.takeEvents();
   assert.ok(events.some(e => e.type === "saved" && e.by === "blink"));
   assert.deepEqual(events.at(-1), { type: "lesson", name: "done" });
+});
+
+test("at top speed a timely blink can arrive after the wand has gone by", () => {
+  const w = new World({ seed: 1 });
+  until(w, () => w.speed === 17 && w.plan()?.act === "duck" && w.plan().in < .2, true, 100);
+  until(w, () => w.phase === "close");
+  const wand = w._hit;
+  w.tick(.26);
+  assert.ok(w.distance > wand.z + wand.length);
+  w.blink(.27);
+  assert.equal(w.phase, "run");
+  assert.deepEqual(w.takeEvents().at(-1), { type: "saved", id: wand.id, by: "blink" });
 });
 
 test("one blink ducks through the whole wand, another extends it", () => {
