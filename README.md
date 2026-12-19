@@ -26,6 +26,7 @@ biosignal board. Everything runs in simulation first, so you need no hardware to
 </tr>
 <tr>
 <td width="33%" valign="top"><a href="demos/ecgbeats"><img src="media/ecgbeats.gif" alt="ECGBeats" width="100%"></a><br><b><a href="demos/ecgbeats">ECGBeats</a></b> (ECG)<br>Your heartbeat picks a song, and a spider finds new genres. <a href="media/ecgbeats.mp4">Video</a></td>
+<td width="33%" valign="top"><a href="demos/look-out"><img src="media/look-out.gif" alt="Look Out" width="100%"></a><br><b><a href="demos/look-out">Look Out</a></b> (EOG)<br>You are an eye, and you run home to bed before a giant finger puts a contact lens in you. You run where you look. <a href="media/look-out.mp4">Video</a></td>
 <td width="33%" valign="top"><a href="demos/easyexg-bridge"><img src="media/easyexg-bridge.gif" alt="EasyEXG bridge" width="100%"></a><br><b><a href="demos/easyexg-bridge">EasyEXG bridge</a></b> (any)<br>Firmware and bridge that connect the real board. <a href="media/easyexg-bridge.mp4">Video</a></td>
 </tr>
 </table>
@@ -49,7 +50,7 @@ Every demo needs one kind of signal. Stop the simulator and start it again in th
 | Demo | Command |
 |---|---|
 | staring-contest | `exgsim --mode eog --players 2` |
-| wink-clicker, blink-shutter | `exgsim --mode eog` |
+| wink-clicker, blink-shutter, look-out | `exgsim --mode eog` |
 | poker-face | `exgsim --mode ecg --players 4` |
 | fear-meter (open `index.html?preview=1`), heart-on-sleeve, ecgbeats (needs the internet) | `exgsim --mode ecg` |
 | desk-tension-nudge (open `index.html?speed=10`) | `exgsim --mode emg` |
@@ -72,7 +73,7 @@ connect the boards [by Bluetooth, not USB](demos/easyexg-bridge#two-or-more-play
 | [`src/exgdetect`](src/exgdetect) | Detectors: blinks, left/right looks, heartbeats, heart-rate spikes, clenches, tension, alpha waves |
 | [`demos/shared/exgdetect.js`](demos/shared/exgdetect.js) | The same detectors in JavaScript. A test compares both, event by event |
 | [`demos/shared/peeps.js`](demos/shared/peeps.js) | The people in the demos. Their faces change with the signal |
-| [`demos`](demos) | The eleven demos, each with a README and tests. Plain HTML and JavaScript, no build step |
+| [`demos`](demos) | The twelve demos, each with a README and tests. Plain HTML and JavaScript, no build step |
 | [`METRICS.md`](METRICS.md) | Precision, recall and latency, on simulated and on real public recordings |
 
 ### How good are the detectors?
