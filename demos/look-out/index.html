@@ -194,7 +194,7 @@ function finish() {
   enter("over"); scene = "over"; say("");
   const [one, many] = kind ? NAMES[kind][place] : [], why = !kind ? "" : n === 1 ? `You ran into ${one}.` : `${many} got you ${{ 2: "twice", 3: "three times" }[n] || `${n} times`}.`;
   chart(String(metres()), "", `metres. Caught ${PLACES[world.place][1]}${day > 1 ? ` on day ${day}` : ""}!`, `${why} ${carrots()}`.trim(), record ? first ? "" : "Your best run yet!" : `Your best run is ${best} metres.`, "Blink twice to run again");
-  optician.face("SmileBig");  // she got what she wanted
+  optician.face("Smile");  // she got what she wanted
 }
 
 /** In bed. The next day is faster. */

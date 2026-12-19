@@ -89,7 +89,7 @@ SCENES = {
         (2, event("look_right", hold=0.5)), (5.2, event("look_right", hold=0.5)), (8.4, event("look_right", hold=0.5)),
         (11.2, event("blink")), (12.4, event("look_right", hold=0.5)), (16.5, event("look_left", hold=0.5)), (19.5, event("look_left", hold=0.5))]),
     # The simulated eyes play by themselves.
-    "look-out": dict(sim=["eog"], query={"auto": 1, "seed": 234}, page=learned, warm=.8, seconds=45, gif=(34, 9), crf=30, steps=[]),
+    "look-out": dict(sim=["eog"], query={"auto": 1, "seed": 3}, page=learned, warm=.8, seconds=104, gif=(65.5, 9), crf=33, steps=[]),
     "blink-shutter": dict(sim=["eog"], warm=2.5, seconds=21, gif=(1.5, 7), steps=[
         (2, double_blink), (9, event("blink", amplitude=220)), (12, double_blink)]),
     "heart-on-sleeve": dict(sim=["ecg"], warm=9, seconds=26, gif=(6, 7), steps=[

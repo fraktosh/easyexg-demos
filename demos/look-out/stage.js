@@ -1436,7 +1436,7 @@ void main() {
       const shake = this.reduced ? 0 : max(0, 1 - this.crash / .265);
       p.x = r.x * mix(.06, 1, p.face) * (1 - home);
       // On a wide screen the runner stands beside the text.
-      const aside = (.33 + .032 * this.sit - .036 * home) * p.aside;
+      const aside = (.34 + .022 * this.sit - .036 * home) * p.aside;
       p.dx = aside + .011 * shake * sin(108 * this.crash);
       p.base += shake * .013 * cos(84 * this.crash);
       p.base -= .065 * smooth(clamp(this.chase)) * (1 - p.face);  // room for the finger
